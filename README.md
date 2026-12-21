@@ -1,69 +1,42 @@
-# ✦ KYLOOT
+# KYLOOT
 
-### Intelligence, Unified.
+**Intelligence, Unified.** A multi-model AI workspace by **Open Star Labs**.
 
-**A Multi-Model AI Platform by Open Star Labs**
+KYLOOT is in development. Authentication is being connected to Appwrite; AI providers and other backend services must be configured and tested before those features are considered live.
 
-KYLOOT is an AI platform in development, designed to bring multiple AI models together in one unified experience.
-
-## 🌌 Our Vision
-
-Make artificial intelligence more accessible, connected, and easier to use.
-
-## ✨ Product Direction
-
-- 🤖 **Multi-Model AI** — Access different AI models in one place.
-- 💬 **Unified Chat** — A clean and consistent chat experience.
-- 🔑 **API Management** — Flexible API connection options.
-- 👤 **User Accounts** — A dedicated account experience.
-- 🛠️ **Developer Friendly** — Built with flexibility in mind.
-
-## 🧩 Technology Stack
-
-- Next.js
-- React
-- TypeScript
+## Stack
+- Next.js, React, TypeScript
 - Tailwind CSS
-- AI SDK
-- Lucide React
+- Appwrite Cloud for authentication and application data
+- Vercel for hosting and preview deployments
 
-## 🚀 Getting Started
+## Appwrite setup
+1. Open the KYLOOT project in Appwrite Cloud.
+2. In **Project settings → Platforms**, add a **Web** platform for the exact app hostname (for example, \`kyloot-app.vercel.app\`). Add localhost only for local development.
+3. Copy \`.env.example\` to \`.env.local\` for local development.
+4. Set \`APPWRITE_ENDPOINT\` to the project's API endpoint and \`APPWRITE_PROJECT_ID\` to the project ID.
+5. Add those same variables to the Vercel project for the intended preview/production environments.
+6. In Appwrite Auth, enable Email/Password and configure email delivery before testing verification and recovery emails.
 
-**Requirements:** Node.js and pnpm.
+Authentication is proxied through same-origin Next.js route handlers. The Appwrite session secret is stored in an HttpOnly, SameSite=Lax cookie (Secure in production). Never put an Appwrite API key or session secret in client-side code or commit secrets.
 
-```bash
-git clone https://github.com/Open-Star-Labs/kyloot.git
-cd kyloot
+## Authentication pages
+- Sign up / sign in: \`/signup\`, \`/login\`
+- Password recovery: \`/forgot-password\`
+- Email verification callback: \`/verify-email\`
+- Password reset callback: \`/reset-password\`
+
+## Development
+Requires Node.js 22+ and pnpm.
+
+\`\`\`bash
 pnpm install
 pnpm dev
-```
+\`\`\`
 
-Open `http://localhost:3000` in your browser.
+Open \`http://localhost:3000\`.
 
-## 📁 Project Structure
+## Release status
+**In development — not a production release.** A GitHub commit or Vercel preview does not mean email delivery, AI provider connectivity, billing, or production security checks have passed.
 
-```text
-kyloot/
-├── app/
-├── components/
-├── lib/
-├── public/
-├── package.json
-└── README.md
-```
-
-## 📌 Project Status
-
-<escape>🚧</escape> **Currently in Development**
-
-KYLOOT is actively being developed. Features and capabilities may change as the project evolves.
-
-## 🏢 Organization
-
-**Open Star Labs**
-
-Building a more connected AI experience.
-
----
-
-© Open Star Labs — KYLOOT
+© Open Star Labs
