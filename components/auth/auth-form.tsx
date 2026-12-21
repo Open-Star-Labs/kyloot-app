@@ -46,7 +46,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
     try {
       if (isSignup) await signUp(data)
       else await signIn({ email: data.email, password: data.password })
-      router.push('/dashboard')
+      router.push('/dashboard/chat')
     } catch (err) {
       setErrors({
         form:
@@ -173,7 +173,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
       </div>
 
       <Link
-        href="/dashboard"
+        href="/dashboard/chat"
         className="inline-flex h-12 items-center justify-center rounded-xl border border-border text-sm font-medium transition-colors hover:bg-accent"
       >
         Continue to demo console
