@@ -23,8 +23,8 @@ export default async function OverviewPage() {
   return (
     <PageContainer>
       <PageHeader
-        title="Good morning, Lena"
-        description="Here’s how your workspace performed over the last 30 days."
+        title="Your workspace"
+        description="Your KYLOOT workspace overview."
         actions={
           <>
             <Link href="/dashboard/api" className={buttonStyles.secondary}>
@@ -38,6 +38,8 @@ export default async function OverviewPage() {
           </>
         }
       />
+
+      <div role="note" className="rounded-xl border border-border bg-muted/40 px-4 py-3 text-sm text-muted-foreground">Usage, model mix, and conversation previews on this dashboard are sample data until their live services are connected.</div>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Requests" value={formatCompact(sum(last, 'requests'))} delta={pctChange(sum(last, 'requests'), sum(prev, 'requests'))} icon={Zap} />
