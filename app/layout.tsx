@@ -5,15 +5,10 @@ import { ThemeProvider } from '@/components/theme-provider'
 import './globals.css'
 
 const geist = Geist({ subsets: ['latin'], variable: '--font-geist' })
-
 export const metadata: Metadata = {
-  title: {
-    default: 'Arcline — One platform for every frontier model',
-    template: '%s · Arcline',
-  },
-  description:
-    'Arcline gives teams a single API, chat workspace, and control plane for the world’s leading AI models — with routing, observability, and enterprise-grade security built in.',
-  generator: 'v0.app',
+  title: { default: 'KYLOOT — Intelligence, Unified', template: '%s · KYLOOT' },
+  description: 'One workspace for the AI models and tools you choose. KYLOOT is built by Open Star Labs.',
+  applicationName: 'KYLOOT',
   icons: {
     icon: [
       { url: '/icon-light-32x32.png', media: '(prefers-color-scheme: light)' },
@@ -23,7 +18,6 @@ export const metadata: Metadata = {
     apple: '/apple-icon.png',
   },
 }
-
 export const viewport: Viewport = {
   colorScheme: 'light dark',
   themeColor: [
@@ -31,18 +25,9 @@ export const viewport: Viewport = {
     { media: '(prefers-color-scheme: dark)', color: '#171717' },
   ],
 }
-
-export default function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode
-}>) {
+export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html
-      lang="en"
-      suppressHydrationWarning
-      className={`${geist.variable} bg-background`}
-    >
+    <html lang="en" suppressHydrationWarning className={\`\${geist.variable} bg-background\`}>
       <body className="antialiased">
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
           {children}
