@@ -17,8 +17,8 @@ KYLOOT is in development. Authentication is being connected to Appwrite; AI prov
 4. Set \`APPWRITE_ENDPOINT\` to the project's API endpoint and \`APPWRITE_PROJECT_ID\` to the project ID.
 5. Add those same variables to the Vercel project for the intended preview/production environments.
 6. In Appwrite Auth, enable Email/Password and configure email delivery before testing verification and recovery emails.
-7. For Google sign-in, create a Google OAuth 2.0 Web application, add the redirect URI shown in Appwrite under **Auth → Settings → Google**, then paste its Client ID and Client Secret into that Google provider configuration and enable it.
-8. Add the KYLOOT app hostnames as Appwrite Web platforms. The app callback is handled at `/api/auth/google/callback`; the Google provider's own redirect URI is the callback URL shown by Appwrite, not the KYLOOT URL.
+7. For GitHub sign-in, create an OAuth App in GitHub **Settings → Developer settings → OAuth Apps**. Set its Authorization callback URL to the exact callback URI shown by Appwrite under **Auth → Settings → GitHub**. Paste the GitHub Client ID and Client Secret into the GitHub provider configuration in Appwrite and enable the provider.
+8. Add the KYLOOT app hostnames as Appwrite Web platforms. The app callback is handled at `/api/auth/github/callback`; GitHub's OAuth App callback URL must be the exact URL shown by Appwrite, not the KYLOOT app callback URL.
 
 Authentication is proxied through same-origin Next.js route handlers. The Appwrite session secret is stored in an HttpOnly, SameSite=Lax cookie (Secure in production). Never put an Appwrite API key or session secret in client-side code or commit secrets.
 
