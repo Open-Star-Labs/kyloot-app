@@ -3,7 +3,7 @@
 import { ArrowRight, Eye, EyeOff, Loader2 } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useId, useState, type FormEvent } from 'react'
+import { useEffect, useId, useState, type FormEvent } from 'react'
 import { signIn, signUp } from '@/lib/api/auth'
 import { cn } from '@/lib/utils'
 
@@ -28,6 +28,12 @@ export function AuthForm({ mode }: { mode: Mode }) {
   const [errors, setErrors] = useState<Errors>({})
   const [notice, setNotice] = useState('')
   const isSignup = mode === 'signup'
+
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('error') === 'google') {
+      setErrors({ form: 'Google sign-in is not available yet. Please try again later or use email and password.' })
+    }
+  }, [])
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
