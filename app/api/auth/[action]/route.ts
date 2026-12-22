@@ -12,6 +12,11 @@ const validEmail = (email: string) => /^\S+@\S+\.\S+$/.test(email)
 
 export async function POST(request: NextRequest, context: { params: Promise<{ action: string }> }) {
   const { action } = await context.params
+  const origin = request.headers.get('origin')
+  const fetchSite = request.headers.get('sec-fetch-site')
+  if ((origin && origin !== request.nextUrl.origin) || fetchSite === 'cross-site') {
+    return NextResponse.json({ error: 'Cross-origin requests are not allowed.' }, { status: 403 })
+  }
   const body = await readBody(request)
   try {
     if (action === 'signup') {
