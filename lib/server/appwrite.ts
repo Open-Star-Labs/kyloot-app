@@ -18,7 +18,7 @@ export function appwriteConfig() {
 
 export async function appwriteRequest<T>(path: string, options: { method?: string; body?: unknown; session?: string } = {}): Promise<T> {
   const config = appwriteConfig()
-  const response = await fetch(\`${config.endpoint}${path}\`, {
+  const response = await fetch(`${config.endpoint}${path}`, {
     method: options.method ?? 'GET',
     cache: 'no-store',
     headers: {
