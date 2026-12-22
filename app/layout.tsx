@@ -27,7 +27,7 @@ export const viewport: Viewport = {
 }
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" suppressHydrationWarning className={\`\${geist.variable} bg-background\`}>
+    <html lang="en" suppressHydrationWarning className={`${geist.variable} bg-background`}>
       <body className="antialiased">
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
           {children}
