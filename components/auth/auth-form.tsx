@@ -1,6 +1,6 @@
 'use client'
 
-import { ArrowRight, Eye, EyeOff, Loader2 } from 'lucide-react'
+import { ArrowRight, Eye, EyeOff, Github, Loader2 } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useId, useState, type FormEvent } from 'react'
@@ -30,8 +30,8 @@ export function AuthForm({ mode }: { mode: Mode }) {
   const isSignup = mode === 'signup'
 
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get('error') === 'google') {
-      setErrors({ form: 'Google sign-in is not available yet. Please try again later or use email and password.' })
+    if (new URLSearchParams(window.location.search).get('error') === 'github') {
+      setErrors({ form: 'GitHub sign-in could not be completed. Please try again or use email and password.' })
     }
   }, [])
 
@@ -78,11 +78,11 @@ export function AuthForm({ mode }: { mode: Mode }) {
     <form onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
       <button
         type="button"
-        onClick={() => window.location.assign('/api/auth/google')}
+        onClick={() => window.location.assign('/api/auth/github')}
         className="inline-flex h-12 w-full items-center justify-center gap-3 rounded-xl border border-input bg-card font-medium transition-colors hover:bg-accent"
       >
-        <span aria-hidden="true" className="text-xl font-bold text-[#4285F4]">G</span>
-        Continue with Google
+        <Github className="size-5" aria-hidden="true" />
+        Continue with GitHub
       </button>
       <div className="relative flex items-center gap-3" aria-hidden="true">
         <div className="h-px flex-1 bg-border" />
