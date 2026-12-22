@@ -70,6 +70,19 @@ export function AuthForm({ mode }: { mode: Mode }) {
 
   return (
     <form onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
+      <button
+        type="button"
+        onClick={() => window.location.assign('/api/auth/google')}
+        className="inline-flex h-12 w-full items-center justify-center gap-3 rounded-xl border border-input bg-card font-medium transition-colors hover:bg-accent"
+      >
+        <span aria-hidden="true" className="text-xl font-bold text-[#4285F4]">G</span>
+        Continue with Google
+      </button>
+      <div className="relative flex items-center gap-3" aria-hidden="true">
+        <div className="h-px flex-1 bg-border" />
+        <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">or continue with email</span>
+        <div className="h-px flex-1 bg-border" />
+      </div>
       {isSignup && <div className="flex flex-col gap-2">
         <label htmlFor={id + '-name'} className="text-sm font-medium">Full name</label>
         <input id={id + '-name'} name="name" autoComplete="name" placeholder="Your name" className={fieldClass(errors.name)} aria-invalid={Boolean(errors.name)} />
