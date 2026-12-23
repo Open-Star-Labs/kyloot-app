@@ -1,6 +1,5 @@
 'use client'
 
-import { Sparkles } from 'lucide-react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { Logo } from '@/components/logo'
@@ -53,26 +52,6 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
   )
 }
 
-function UpgradeCard() {
-  return (
-    <div className="m-3 flex flex-col gap-3 rounded-2xl bg-inverse p-4 text-inverse-foreground">
-      <div className="flex items-center gap-2 text-sm font-medium">
-        <Sparkles className="size-4 text-highlight" aria-hidden="true" />
-        Pro plan
-      </div>
-      <div className="flex flex-col gap-1.5">
-        <div className="h-1.5 overflow-hidden rounded-full bg-current/15">
-          <div className="h-full w-[68%] rounded-full bg-highlight" />
-        </div>
-        <p className="text-xs opacity-70">102M of 150M tokens used</p>
-      </div>
-      <Link href="/dashboard/billing" className="text-xs font-medium underline-offset-4 hover:underline">
-        Manage plan
-      </Link>
-    </div>
-  )
-}
-
 export function Sidebar() {
   return (
     <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-r border-sidebar-border bg-sidebar lg:flex">
@@ -80,7 +59,10 @@ export function Sidebar() {
         <Logo />
       </div>
       <SidebarNav />
-      <UpgradeCard />
+      <div className="m-3 rounded-2xl border border-sidebar-border bg-card p-4">
+        <p className="text-sm font-medium">KYLOOT workspace</p>
+        <p className="mt-1 text-xs leading-5 text-muted-foreground">Your AI workspace, all in one place.</p>
+      </div>
     </aside>
   )
 }

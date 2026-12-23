@@ -10,7 +10,7 @@ import { isApiConfigured } from '@/lib/api/client'
 import { ALL_NAV_ITEMS } from './nav-items'
 import { isActivePath, SidebarNav } from './sidebar'
 
-export function Topbar() {
+export function Topbar({ accountName, accountInitials }: { accountName: string; accountInitials: string }) {
   const pathname = usePathname()
   const [open, setOpen] = useState(false)
   const current = [...ALL_NAV_ITEMS].reverse().find((i) => isActivePath(pathname, i.href))
@@ -35,10 +35,8 @@ export function Topbar() {
         </button>
 
         <div className="flex min-w-0 items-center gap-2 text-sm">
-          <span className="hidden text-muted-foreground sm:inline">Northwind Studio</span>
-          <span className="hidden text-muted-foreground sm:inline" aria-hidden="true">
-            /
-          </span>
+          <span className="hidden max-w-48 truncate text-muted-foreground sm:inline">{accountName}</span>
+          <span className="hidden text-muted-foreground sm:inline" aria-hidden="true">/</span>
           <span className="truncate font-medium">{current?.label ?? 'Overview'}</span>
         </div>
 
@@ -64,18 +62,17 @@ export function Topbar() {
           <button
             type="button"
             className="relative inline-flex size-9 items-center justify-center rounded-full border border-border text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-            aria-label="Notifications, 2 unread"
+            aria-label="Notifications"
           >
             <Bell className="size-4" />
-            <span className="absolute top-2 right-2 size-1.5 rounded-full bg-highlight" aria-hidden="true" />
           </button>
           <ThemeToggle />
           <Link
             href="/dashboard/settings"
             className="inline-flex size-9 items-center justify-center rounded-full bg-primary font-heading text-xs font-semibold text-primary-foreground"
-            aria-label="Account settings"
+            aria-label={`Account settings for ${accountName}`}
           >
-            LO
+            {accountInitials}
           </Link>
         </div>
       </header>
