@@ -22,14 +22,24 @@ export function appwriteConfig() {
   return { endpoint, projectId }
 }
 
-export async function appwriteRequest<T>(path: string, options: { method?: string; body?: unknown; session?: string } = {}): Promise<T> {
+export async function appwriteRequest<T>(
+  path: string,
+  options: { method?: string; body?: unknown; session?: string; useApiKey?: boolean } = {},
+): Promise<T> {
   const config = appwriteConfig()
+  const apiKey = options.useApiKey ? process.env.APPWRITE_API_KEY?.trim() : undefined
+
+  if (options.useApiKey && !apiKey) {
+    throw new AppwriteError('Server-side session creation is not configured. Add APPWRITE_API_KEY to the server environment.', 503, 'auth_not_configured')
+  }
+
   const response = await fetch(`${config.endpoint}${path}`, {
     method: options.method ?? 'GET',
     cache: 'no-store',
     headers: {
       'Content-Type': 'application/json',
       'X-Appwrite-Project': config.projectId,
+      ...(apiKey ? { 'X-Appwrite-Key': apiKey } : {}),
       ...(options.session ? { 'X-Appwrite-Session': options.session } : {}),
     },
     ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
