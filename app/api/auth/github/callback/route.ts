@@ -29,10 +29,17 @@ export async function GET(request: NextRequest) {
 
   let phase: 'token_exchange' | 'account_check' = 'token_exchange'
   try {
+    // Appwrite SSR requires a server API key with the sessions.write scope
+    // when the server exchanges an OAuth token for a session.
     const session = await appwriteRequest<Session>('/account/sessions/token', {
       method: 'POST',
       body: { tokenId, secret },
+      useApiKey: true,
     })
+
+    if (!session.secret) {
+      throw new AppwriteError('Appwrite did not return a session secret.', 502, 'session_secret_missing')
+    }
 
     phase = 'account_check'
     await appwriteRequest('/account', { session: session.secret })
