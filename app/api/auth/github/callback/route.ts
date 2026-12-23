@@ -1,0 +1,51 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { AppwriteError, appwriteRequest, setSessionCookie } from '@/lib/server/appwrite'
+
+const STATE_COOKIE = 'kyloot_github_oauth_state'
+type Session = { secret: string }
+
+function loginError(request: NextRequest, reason: string) {
+  const url = new URL('/login', request.url)
+  url.searchParams.set('error', 'github')
+  url.searchParams.set('reason', reason)
+  const response = NextResponse.redirect(url)
+  response.cookies.delete(STATE_COOKIE)
+  return response
+}
+
+export async function GET(request: NextRequest) {
+  const { searchParams } = request.nextUrl
+  const expectedState = request.cookies.get(STATE_COOKIE)?.value
+  const returnedState = searchParams.get('state')
+  const userId = searchParams.get('userId')
+  const secret = searchParams.get('secret')
+
+  // Appwrite's OAuth2 token flow returns userId + secret + state.
+  // Never treat tokenId as a userId: they are different values.
+  if (!expectedState || !returnedState || expectedState !== returnedState) {
+    return loginError(request, 'state_mismatch')
+  }
+  if (!userId || !secret) {
+    return loginError(request, 'missing_parameters')
+  }
+
+  try {
+    const session = await appwriteRequest<Session>('/account/sessions/token', {
+      method: 'POST',
+      body: { userId, secret },
+    })
+    await appwriteRequest('/account', { session: session.secret })
+
+    const response = NextResponse.redirect(new URL('/dashboard', request.url))
+    setSessionCookie(response, session.secret)
+    response.cookies.delete(STATE_COOKIE)
+    return response
+  } catch (error) {
+    // Log only non-secret diagnostic metadata. Never log OAuth query parameters.
+    console.error('[KYLOOT] GitHub OAuth session creation failed', {
+      status: error instanceof AppwriteError ? error.status : undefined,
+      type: error instanceof AppwriteError ? error.type : 'unexpected_error',
+    })
+    return loginError(request, 'session_creation_failed')
+  }
+}
