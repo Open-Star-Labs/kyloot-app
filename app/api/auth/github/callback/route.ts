@@ -17,22 +17,22 @@ export async function GET(request: NextRequest) {
   const { searchParams } = request.nextUrl
   const expectedState = request.cookies.get(STATE_COOKIE)?.value
   const returnedState = searchParams.get('state')
-  const userId = searchParams.get('userId')
+  const tokenId = searchParams.get('tokenId')
   const secret = searchParams.get('secret')
 
-  // Appwrite's OAuth2 token flow returns userId + secret + state.
-  // Never treat tokenId as a userId: they are different values.
+  // Appwrite's SSR OAuth2 flow returns tokenId + secret + state.
+  // tokenId is the session token identifier; it is not the user's userId.
   if (!expectedState || !returnedState || expectedState !== returnedState) {
     return loginError(request, 'state_mismatch')
   }
-  if (!userId || !secret) {
+  if (!tokenId || !secret) {
     return loginError(request, 'missing_parameters')
   }
 
   try {
     const session = await appwriteRequest<Session>('/account/sessions/token', {
       method: 'POST',
-      body: { userId, secret },
+      body: { tokenId, secret },
     })
     await appwriteRequest('/account', { session: session.secret })
 
