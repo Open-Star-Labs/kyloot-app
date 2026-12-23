@@ -15,7 +15,7 @@ export class ApiError extends Error {
 
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (!API_BASE_URL) {
-    throw new ApiError('The Arcline API is not connected yet.', 503, 'api_not_configured')
+    throw new ApiError('The KYLOOT API is not connected yet.', 503, 'api_not_configured')
   }
 
   const res = await fetch(`${API_BASE_URL}${path}`, {
