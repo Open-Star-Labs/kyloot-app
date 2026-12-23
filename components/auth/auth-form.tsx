@@ -30,8 +30,17 @@ export function AuthForm({ mode }: { mode: Mode }) {
   const isSignup = mode === 'signup'
 
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get('error') === 'github') {
-      setErrors({ form: 'GitHub sign-in could not be completed. Please try again or use email and password.' })
+    const params = new URLSearchParams(window.location.search)
+    if (params.get('error') === 'github') {
+      const reason = params.get('reason')
+      const message = reason === 'state_mismatch'
+        ? 'Your sign-in session expired or could not be verified. Please try again.'
+        : reason === 'missing_parameters'
+          ? 'GitHub returned an incomplete sign-in response. Please try again.'
+          : reason === 'session_creation_failed'
+            ? 'GitHub authorized KYLOOT, but Appwrite could not finish creating your session. Please try again.'
+            : 'GitHub sign-in could not be completed. Please try again or use email and password.'
+      setErrors({ form: message })
     }
   }, [])
 
