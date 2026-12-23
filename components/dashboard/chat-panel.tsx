@@ -104,7 +104,7 @@ export function ChatPanel({ initialModel }: { initialModel?: string }) {
                     m.role === 'user' ? 'rounded-2xl rounded-br-md bg-primary px-4 py-2.5 text-primary-foreground' : 'pt-0.5',
                   )}
                 >
-                  <span className="sr-only">{m.role === 'user' ? 'You:' : 'Arcline:'}</span>
+                  <span className="sr-only">{m.role === 'user' ? 'You:' : 'KYLOOT:'}</span>
                   {m.parts.map((part, i) => (part.type === 'text' ? <span key={i}>{part.text}</span> : null))}
                 </div>
               </li>
@@ -148,7 +148,7 @@ export function ChatPanel({ initialModel }: { initialModel?: string }) {
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={onKeyDown}
             rows={1}
-            placeholder="Message Arcline…"
+            placeholder="Message KYLOOT…"
             className="max-h-40 min-h-10 flex-1 resize-none bg-transparent px-3 py-2 text-base outline-none placeholder:text-muted-foreground md:text-sm"
           />
           {busy ? (
