@@ -20,8 +20,6 @@ export async function GET(request: NextRequest) {
   const tokenId = searchParams.get('tokenId')
   const secret = searchParams.get('secret')
 
-  // Appwrite's SSR OAuth2 flow returns tokenId + secret + state.
-  // tokenId is the session token identifier; it is not the user's userId.
   if (!expectedState || !returnedState || expectedState !== returnedState) {
     return loginError(request, 'state_mismatch')
   }
@@ -29,11 +27,14 @@ export async function GET(request: NextRequest) {
     return loginError(request, 'missing_parameters')
   }
 
+  let phase: 'token_exchange' | 'account_check' = 'token_exchange'
   try {
     const session = await appwriteRequest<Session>('/account/sessions/token', {
       method: 'POST',
       body: { tokenId, secret },
     })
+
+    phase = 'account_check'
     await appwriteRequest('/account', { session: session.secret })
 
     const response = NextResponse.redirect(new URL('/dashboard', request.url))
@@ -41,10 +42,12 @@ export async function GET(request: NextRequest) {
     response.cookies.delete(STATE_COOKIE)
     return response
   } catch (error) {
-    // Log only non-secret diagnostic metadata. Never log OAuth query parameters.
-    console.error('[KYLOOT] GitHub OAuth session creation failed', {
+    // Safe diagnostics only: never log OAuth query parameters, secrets, or cookies.
+    console.error('[KYLOOT] GitHub OAuth failed', {
+      phase,
       status: error instanceof AppwriteError ? error.status : undefined,
       type: error instanceof AppwriteError ? error.type : 'unexpected_error',
+      message: error instanceof AppwriteError ? error.message : 'Unexpected authentication error',
     })
     return loginError(request, 'session_creation_failed')
   }
