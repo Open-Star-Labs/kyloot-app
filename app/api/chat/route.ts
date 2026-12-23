@@ -17,7 +17,7 @@ export async function POST(req: Request) {
   const result = streamText({
     model,
     system:
-      'You are Arcline, a precise and friendly AI assistant inside the Arcline platform. Answer clearly, use Markdown sparingly, and keep responses focused.',
+      'You are KYLOOT, a precise and friendly AI assistant inside the KYLOOT workspace. Answer clearly, use Markdown sparingly, and keep responses focused.',
     messages: await convertToModelMessages(body.messages),
   })
 

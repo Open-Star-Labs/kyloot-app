@@ -48,7 +48,7 @@ export const mockApiKeys: ApiKey[] = [
   {
     id: 'key_01',
     name: 'Production — web app',
-    prefix: 'arc_live_7Hq2',
+    prefix: 'ky_live_7Hq2',
     createdAt: '2026-08-14',
     lastUsed: '2026-12-19',
     scope: 'Inference only',
@@ -56,7 +56,7 @@ export const mockApiKeys: ApiKey[] = [
   {
     id: 'key_02',
     name: 'Staging',
-    prefix: 'arc_test_K9xd',
+    prefix: 'ky_test_K9xd',
     createdAt: '2026-10-02',
     lastUsed: '2026-12-17',
     scope: 'Full access',
@@ -64,7 +64,7 @@ export const mockApiKeys: ApiKey[] = [
   {
     id: 'key_03',
     name: 'Analytics export',
-    prefix: 'arc_live_2mPa',
+    prefix: 'ky_live_2mPa',
     createdAt: '2026-11-21',
     lastUsed: null,
     scope: 'Read only',
@@ -147,10 +147,10 @@ export const mockInvoices: Invoice[] = [
 ]
 
 export const mockAccount: Account = {
-  name: 'Lena Okafor',
-  email: 'lena@northwind.studio',
-  company: 'Northwind Studio',
-  role: 'Engineering Lead',
+  name: 'KYLOOT',
+  email: '—',
+  company: 'KYLOOT',
+  role: 'Workspace Owner',
   plan: 'Pro',
   monthlyTokenLimit: 150_000_000,
   cardBrand: 'Visa',
