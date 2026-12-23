@@ -1,6 +1,12 @@
 import { NextResponse } from 'next/server'
 
-const endpoint = process.env.APPWRITE_ENDPOINT?.replace(/\/$/, '')
+// KYLOOT's Appwrite project is hosted in Frankfurt (FRA). Cloud API calls
+// must use the project's regional endpoint, not the global console endpoint.
+const APPWRITE_REGION = 'fra'
+const configuredEndpoint = process.env.APPWRITE_ENDPOINT?.trim()
+const endpoint = (configuredEndpoint || `https://${APPWRITE_REGION}.cloud.appwrite.io/v1`)
+  .replace(/^https:\/\/cloud\.appwrite\.io(?=\/|$)/i, `https://${APPWRITE_REGION}.cloud.appwrite.io`)
+  .replace(/\/+$/, '')
 const projectId = process.env.APPWRITE_PROJECT_ID
 export const SESSION_COOKIE = 'kyloot_session'
 
