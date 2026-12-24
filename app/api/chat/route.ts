@@ -1,4 +1,6 @@
+import { cookies } from 'next/headers'
 import { convertToModelMessages, createUIMessageStreamResponse, streamText, toUIMessageStream, type UIMessage } from 'ai'
+import { appwriteRequest, SESSION_COOKIE } from '@/lib/server/appwrite'
 import { DEFAULT_MODEL_ID, MODEL_IDS } from '@/lib/models'
 
 export const maxDuration = 60
@@ -6,6 +8,17 @@ export const maxDuration = 60
 const MAX_MESSAGES = 60
 
 export async function POST(req: Request) {
+  const session = (await cookies()).get(SESSION_COOKIE)?.value
+  if (!session) {
+    return Response.json({ error: 'Authentication required.' }, { status: 401 })
+  }
+
+  try {
+    await appwriteRequest('/account', { session })
+  } catch {
+    return Response.json({ error: 'Your session has expired. Please sign in again.' }, { status: 401 })
+  }
+
   const body = (await req.json().catch(() => null)) as { messages?: UIMessage[]; model?: unknown } | null
 
   if (!body || !Array.isArray(body.messages) || body.messages.length === 0 || body.messages.length > MAX_MESSAGES) {
