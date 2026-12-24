@@ -26,7 +26,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
 
   const accountName = account.name?.trim() || account.email?.trim() || 'Personal workspace'
   const accountInitials = (account.name?.trim() || account.email?.trim() || 'KY')
-    .split(/[\\s@._-]+/)
+    .split(/[\s@._-]+/)
     .filter(Boolean)
     .slice(0, 2)
     .map((part) => part[0]?.toUpperCase())
