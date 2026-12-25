@@ -22,6 +22,14 @@ KYLOOT is in development. Authentication is being connected to Appwrite; AI prov
 
 Authentication is proxied through same-origin Next.js route handlers. The Appwrite session secret is stored in an HttpOnly, SameSite=Lax cookie (Secure in production). Never put an Appwrite API key or session secret in client-side code or commit secrets.
 
+## Server environment variables
+
+- `APPWRITE_ENDPOINT=https://fra.cloud.appwrite.io/v1`
+- `APPWRITE_PROJECT_ID`: the KYLOOT Appwrite project ID.
+- `APPWRITE_API_KEY`: a server-only project API key with only the `sessions.write` scope. The GitHub OAuth callback uses it only to exchange the OAuth token for an Appwrite session.
+
+Set these values in `.env.local` for local development and in the matching Vercel environments. Never use a `NEXT_PUBLIC_` prefix for the API key or commit its value.
+
 ## Authentication pages
 - Sign up / sign in: \`/signup\`, \`/login\`
 - Password recovery: \`/forgot-password\`
