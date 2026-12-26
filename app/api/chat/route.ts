@@ -1,6 +1,10 @@
 import { cookies } from 'next/headers'
 import { convertToModelMessages, createUIMessageStreamResponse, streamText, toUIMessageStream, type UIMessage } from 'ai'
 import { appwriteRequest, SESSION_COOKIE } from '@/lib/server/appwrite'
+import {
+  getOwnedConversation,
+  saveConversationMessage,
+} from '@/lib/server/conversation-store'
 import { checkChatRateLimit } from '@/lib/server/rate-limit'
 import { DEFAULT_MODEL_ID, MODEL_IDS } from '@/lib/models'
 
@@ -74,7 +78,6 @@ export async function POST(req: Request) {
   try {
     rateLimit = await checkChatRateLimit(account.$id)
   } catch {
-    // Do not silently run an unprotected paid AI endpoint when Redis is unavailable.
     return Response.json(
       { error: 'Chat protection is not configured or is temporarily unavailable.' },
       { status: 503 },
@@ -92,15 +95,18 @@ export async function POST(req: Request) {
     return Response.json({ error: 'Request is too large.' }, { status: 413 })
   }
 
-  let body: { messages?: unknown; model?: unknown } | null = null
+  let body: { messages?: unknown; model?: unknown; conversationId?: unknown } | null = null
   try {
-    body = JSON.parse(rawBody) as { messages?: unknown; model?: unknown }
+    body = JSON.parse(rawBody) as { messages?: unknown; model?: unknown; conversationId?: unknown }
   } catch {
     return Response.json({ error: 'Invalid request.' }, { status: 400 })
   }
 
   if (!body || !Array.isArray(body.messages) || body.messages.length === 0 || body.messages.length > MAX_MESSAGES) {
     return Response.json({ error: 'Invalid request.' }, { status: 400 })
+  }
+  if (typeof body.conversationId !== 'string' || body.conversationId.length > 36) {
+    return Response.json({ error: 'A valid conversation is required.' }, { status: 400 })
   }
 
   let totalCharacters = 0
@@ -142,12 +148,48 @@ export async function POST(req: Request) {
   const messages = body.messages as UIMessage[]
   const model = typeof body.model === 'string' && MODEL_IDS.includes(body.model) ? body.model : DEFAULT_MODEL_ID
 
+  try {
+    await getOwnedConversation(session, account.$id, body.conversationId)
+  } catch {
+    return Response.json({ error: 'Conversation not found.' }, { status: 404 })
+  }
+
+  const latestMessage = messages[messages.length - 1]
+  if (latestMessage.role !== 'user') {
+    return Response.json({ error: 'The latest message must be from the user.' }, { status: 400 })
+  }
+  const userText = latestMessage.parts
+    .filter((part) => part.type === 'text')
+    .map((part) => part.text)
+    .join('')
+  if (!userText.trim()) {
+    return Response.json({ error: 'A text message is required.' }, { status: 400 })
+  }
+
+  try {
+    await saveConversationMessage(session, account.$id, body.conversationId, 'user', userText, model)
+  } catch {
+    return Response.json(
+      { error: 'Conversation storage is not ready. Check Appwrite table create and row permissions.' },
+      { status: 503 },
+    )
+  }
+
   const result = streamText({
     model,
     maxOutputTokens: 2048,
     system:
       'You are KYLOOT, a precise and friendly AI assistant inside the KYLOOT workspace. Answer clearly, use Markdown sparingly, and keep responses focused.',
     messages: await convertToModelMessages(messages),
+    onFinish: async ({ text }) => {
+      try {
+        await saveConversationMessage(session, account.$id, body.conversationId as string, 'assistant', text, model)
+      } catch (error) {
+        console.error('[KYLOOT] Assistant message persistence failed', {
+          type: error instanceof Error ? error.name : 'unknown_error',
+        })
+      }
+    },
   })
 
   return createUIMessageStreamResponse({
