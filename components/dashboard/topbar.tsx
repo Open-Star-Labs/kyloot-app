@@ -1,18 +1,22 @@
 'use client'
 
-import { Bell, Menu, Search, X } from 'lucide-react'
+import { Bell, LogOut, Menu, Search, X } from 'lucide-react'
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { Logo } from '@/components/logo'
 import { ThemeToggle } from '@/components/theme-toggle'
+import { signOut } from '@/lib/api/auth'
 import { isApiConfigured } from '@/lib/api/client'
 import { ALL_NAV_ITEMS } from './nav-items'
 import { isActivePath, SidebarNav } from './sidebar'
 
 export function Topbar() {
   const pathname = usePathname()
+  const router = useRouter()
   const [open, setOpen] = useState(false)
+  const [signingOut, setSigningOut] = useState(false)
+  const [signOutError, setSignOutError] = useState('')
   const current = [...ALL_NAV_ITEMS].reverse().find((i) => isActivePath(pathname, i.href))
 
   useEffect(() => {
@@ -21,6 +25,20 @@ export function Topbar() {
       document.body.style.overflow = ''
     }
   }, [open])
+
+  async function handleSignOut() {
+    if (signingOut) return
+    setSigningOut(true)
+    setSignOutError('')
+    try {
+      await signOut()
+      router.replace('/login')
+      router.refresh()
+    } catch {
+      setSignOutError('Sign out failed. Please try again.')
+      setSigningOut(false)
+    }
+  }
 
   return (
     <>
@@ -35,7 +53,7 @@ export function Topbar() {
         </button>
 
         <div className="flex min-w-0 items-center gap-2 text-sm">
-          <span className="hidden text-muted-foreground sm:inline">Northwind Studio</span>
+          <span className="hidden text-muted-foreground sm:inline">KYLOOT</span>
           <span className="hidden text-muted-foreground sm:inline" aria-hidden="true">
             /
           </span>
@@ -64,10 +82,9 @@ export function Topbar() {
           <button
             type="button"
             className="relative inline-flex size-9 items-center justify-center rounded-full border border-border text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-            aria-label="Notifications, 2 unread"
+            aria-label="Notifications"
           >
             <Bell className="size-4" />
-            <span className="absolute top-2 right-2 size-1.5 rounded-full bg-highlight" aria-hidden="true" />
           </button>
           <ThemeToggle />
           <Link
@@ -75,10 +92,26 @@ export function Topbar() {
             className="inline-flex size-9 items-center justify-center rounded-full bg-primary font-heading text-xs font-semibold text-primary-foreground"
             aria-label="Account settings"
           >
-            LO
+            <span aria-hidden="true">KY</span>
           </Link>
+          <button
+            type="button"
+            onClick={handleSignOut}
+            disabled={signingOut}
+            className="inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-border px-3 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-60"
+            aria-label="Sign out"
+            title="Sign out"
+          >
+            <LogOut className="size-4" aria-hidden="true" />
+            <span className="hidden sm:inline">{signingOut ? 'Signing out…' : 'Sign out'}</span>
+          </button>
         </div>
       </header>
+      {signOutError && (
+        <p role="alert" className="border-b border-destructive/30 bg-destructive/5 px-4 py-2 text-sm text-destructive md:px-8">
+          {signOutError}
+        </p>
+      )}
 
       {open && (
         <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation">
