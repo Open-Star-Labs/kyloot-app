@@ -92,7 +92,7 @@ export function ChatPanel({
 
   async function submit(text: string) {
     const value = text.trim()
-    if (!value || busy || loadingConversation) return
+    if ((!value && uploadedFiles.length === 0) || busy || loadingConversation) return
     setStorageError('')
     let activeId = conversationId
     if (!activeId) {
@@ -100,7 +100,7 @@ export function ChatPanel({
         const response = await fetch('/api/conversations', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ title: value.slice(0, 80), modelId: model }),
+          body: JSON.stringify({ title: (value || 'Image analysis').slice(0, 80), modelId: model }),
         })
         const result = await response.json() as { id?: string; error?: string }
         if (!response.ok || !result.id) throw new Error(result.error || 'Could not create a conversation.')
@@ -114,12 +114,16 @@ export function ChatPanel({
     }
     const imageFiles = uploadedFiles.filter((file) => file.mimeType.startsWith('image/'))
     const otherFiles = uploadedFiles.filter((file) => !file.mimeType.startsWith('image/'))
+    if (imageFiles.length > 4) {
+      setStorageError('Please attach no more than four images to one message.')
+      return
+    }
     const attachmentNote = otherFiles.length
       ? `\n\n[Other files saved in KYLOOT: ${otherFiles.map((file) => file.name).join(', ')}. Only PNG, JPG, and WebP images are currently sent for visual analysis.]`
       : ''
     pendingFileIdsRef.current = imageFiles.map((file) => file.id)
     sendMessage(
-      { text: value + attachmentNote },
+      { text: (value || (imageFiles.length ? 'Please analyze the attached image(s).' : '')) + attachmentNote },
       { body: { model, conversationId: activeId, fileIds: imageFiles.map((file) => file.id) } },
     )
     setInput('')
