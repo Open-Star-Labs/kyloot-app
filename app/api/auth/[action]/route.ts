@@ -4,7 +4,7 @@ import { appwriteRequest, errorResponse, SESSION_COOKIE, setSessionCookie } from
 
 type Account = { $id: string; name: string; email: string; emailVerification: boolean; $createdAt?: string }
 type Session = { secret: string; userId: string }
-type EmailToken = { $id: string; $createdAt?: string; expire?: string }
+type EmailToken = { $id: string; userId: string; $createdAt?: string; expire?: string }
 
 async function readBody(request: NextRequest) {
   try { return await request.json() as Record<string, unknown> } catch { return {} }
@@ -12,7 +12,7 @@ async function readBody(request: NextRequest) {
 function text(value: unknown) { return typeof value === 'string' ? value.trim() : '' }
 const validEmail = (email: string) => /^\S+@\S+\.\S+$/.test(email)
 
-function signSignupState(payload: { tokenId: string; userId: string; tokenCreatedAt: string; email: string }) {
+function signSignupState(payload: { tokenId: string; requestedUserId: string; tokenUserId: string; tokenCreatedAt: string; email: string }) {
   const key = process.env.APPWRITE_API_KEY?.trim()
   if (!key) throw new Error('Email sign-up is not configured on the server.')
   const encoded = Buffer.from(JSON.stringify(payload)).toString('base64url')
@@ -31,10 +31,10 @@ function readSignupState(value: string) {
     throw new Error('Your sign-up session is invalid. Please request a new code.')
   }
   const payload = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as {
-    tokenId: string; userId: string; tokenCreatedAt: string; email: string
+    tokenId: string; requestedUserId: string; tokenUserId: string; tokenCreatedAt: string; email: string
   }
   const createdAt = Date.parse(payload.tokenCreatedAt)
-  if (!payload.tokenId || !payload.userId || !payload.email || !Number.isFinite(createdAt) || Date.now() - createdAt > 15 * 60 * 1000) {
+  if (!payload.tokenId || !payload.requestedUserId || !payload.tokenUserId || !payload.email || !Number.isFinite(createdAt) || Date.now() - createdAt > 15 * 60 * 1000) {
     throw new Error('Your sign-up code has expired. Please request a new one.')
   }
   return payload
@@ -59,7 +59,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ac
       })
       const state = signSignupState({
         tokenId: token.$id,
-        userId,
+        requestedUserId: userId,
+        tokenUserId: token.userId,
         tokenCreatedAt: token.$createdAt ?? new Date().toISOString(),
         email,
       })
@@ -73,11 +74,14 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ac
 
       const session = await appwriteRequest<Session>('/account/sessions/token', {
         method: 'POST',
-        body: { userId: state.userId, secret: code },
+        body: { tokenId: state.tokenId, secret: code },
         useApiKey: true,
       })
       const user = await appwriteRequest<Account>('/account', { session: session.secret })
-      if (user.$id !== state.userId) {
+      const isExistingAccount = state.tokenUserId !== state.requestedUserId || user.$id !== state.requestedUserId
+      // A previous interrupted signup may have created an account without a profile name.
+      // Allow that incomplete account to finish setup; do not overwrite a completed account.
+      if (isExistingAccount && user.name.trim().length > 0) {
         try { await appwriteRequest('/account/sessions/current', { method: 'DELETE', session: session.secret }) } catch { /* Do not keep a session for an existing account. */ }
         return NextResponse.json({ error: 'An account already exists with this email. Please sign in instead.' }, { status: 409 })
       }
