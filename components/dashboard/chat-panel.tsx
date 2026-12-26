@@ -213,7 +213,7 @@ export function ChatPanel({
     }
 
     // Keep the displayed brand spelling, but pronounce it naturally in Persian audio.
-    const spokenText = text.replace(/\\bKYLOOT\\b/gi, 'کایلوت')
+    const spokenText = text.replace(/\bKYLOOT\b/gi, 'کایلوت')
     const utterance = new SpeechSynthesisUtterance(spokenText)
     utterance.lang = persianVoice.lang
     utterance.voice = persianVoice
