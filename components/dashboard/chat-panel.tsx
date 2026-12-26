@@ -1,7 +1,7 @@
 'use client'
 
 import { useChat } from '@ai-sdk/react'
-import { ArrowUp, Check, Copy, Plus, RotateCcw, Sparkles, Square, Trash2 } from 'lucide-react'
+import { ArrowUp, Check, Copy, FileUp, Mic, Plus, RotateCcw, Sparkles, Square, ThumbsDown, ThumbsUp, Trash2, Volume2, VolumeX, X } from 'lucide-react'
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { useRouter } from 'next/navigation'
 import { LogoMark } from '@/components/logo'
@@ -28,6 +28,13 @@ export function ChatPanel({
   const [storageError, setStorageError] = useState('')
   const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null)
   const [deletingConversation, setDeletingConversation] = useState(false)
+  const [uploadedFiles, setUploadedFiles] = useState<Array<{ id: string; name: string; size: number }>>([])
+  const [uploading, setUploading] = useState(false)
+  const [voiceListening, setVoiceListening] = useState(false)
+  const [speakingMessageId, setSpeakingMessageId] = useState<string | null>(null)
+  const [feedback, setFeedback] = useState<Record<string, 'up' | 'down'>>({})
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  const recognitionRef = useRef<{ start: () => void; stop: () => void; onresult: ((event: unknown) => void) | null; onend: (() => void) | null; onerror: (() => void) | null } | null>(null)
   const { messages, sendMessage, status, stop, error, regenerate, setMessages } = useChat()
   const scrollRef = useRef<HTMLDivElement>(null)
   const router = useRouter()
@@ -86,8 +93,12 @@ export function ChatPanel({
         return
       }
     }
-    sendMessage({ text: value }, { body: { model, conversationId: activeId } })
+    const attachmentNote = uploadedFiles.length
+      ? `\\n\\n[Files saved to your KYLOOT workspace: ${uploadedFiles.map((file) => file.name).join(', ')}. File-content analysis is not enabled yet.]`
+      : ''
+    sendMessage({ text: value + attachmentNote }, { body: { model, conversationId: activeId } })
     setInput('')
+    setUploadedFiles([])
   }
 
   async function copyAssistantMessage(messageId: string, text: string) {
@@ -98,6 +109,90 @@ export function ChatPanel({
     } catch {
       setStorageError('Clipboard access is unavailable in this browser.')
     }
+  }
+
+  async function uploadSelectedFiles(files: FileList | null) {
+    if (!files?.length || uploading) return
+    setUploading(true)
+    setStorageError('')
+    try {
+      const added: Array<{ id: string; name: string; size: number }> = []
+      for (const file of Array.from(files)) {
+        const form = new FormData()
+        form.append('file', file)
+        const response = await fetch('/api/files', { method: 'POST', body: form })
+        const result = await response.json() as { file?: { id: string; name: string; size: number }; error?: string }
+        if (!response.ok || !result.file) throw new Error(result.error || 'File upload failed.')
+        added.push(result.file)
+      }
+      setUploadedFiles((current) => [...current, ...added])
+    } catch (cause) {
+      setStorageError(cause instanceof Error ? cause.message : 'File upload failed.')
+    } finally {
+      setUploading(false)
+      if (fileInputRef.current) fileInputRef.current.value = ''
+    }
+  }
+
+  async function removeUploadedFile(fileId: string) {
+    try {
+      const response = await fetch(`/api/files/${encodeURIComponent(fileId)}`, { method: 'DELETE' })
+      if (!response.ok) throw new Error('The file could not be deleted.')
+      setUploadedFiles((current) => current.filter((file) => file.id !== fileId))
+    } catch (cause) {
+      setStorageError(cause instanceof Error ? cause.message : 'The file could not be deleted.')
+    }
+  }
+
+  function toggleReadAloud(messageId: string, text: string) {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      setStorageError('Text-to-speech is not supported in this browser.')
+      return
+    }
+    if (speakingMessageId === messageId) {
+      window.speechSynthesis.cancel()
+      setSpeakingMessageId(null)
+      return
+    }
+    window.speechSynthesis.cancel()
+    const utterance = new SpeechSynthesisUtterance(text)
+    utterance.lang = 'fa-IR'
+    utterance.onend = () => setSpeakingMessageId(null)
+    utterance.onerror = () => setSpeakingMessageId(null)
+    setSpeakingMessageId(messageId)
+    window.speechSynthesis.speak(utterance)
+  }
+
+  function toggleVoiceInput() {
+    if (voiceListening) {
+      recognitionRef.current?.stop()
+      setVoiceListening(false)
+      return
+    }
+    const SpeechRecognitionCtor = (window as unknown as { SpeechRecognition?: new () => typeof recognitionRef.current; webkitSpeechRecognition?: new () => typeof recognitionRef.current }).SpeechRecognition
+      ?? (window as unknown as { webkitSpeechRecognition?: new () => typeof recognitionRef.current }).webkitSpeechRecognition
+    if (!SpeechRecognitionCtor) {
+      setStorageError('Voice input is not supported in this browser. Try a browser with speech recognition support.')
+      return
+    }
+    const recognition = new SpeechRecognitionCtor()
+    if (!recognition) return
+    recognitionRef.current = recognition
+    recognition.onresult = (event: unknown) => {
+      const result = event as { results?: ArrayLike<ArrayLike<{ transcript?: string }>> }
+      const transcript = result.results?.[0]?.[0]?.transcript
+      if (transcript) setInput((current) => current ? current + ' ' + transcript : transcript)
+    }
+    recognition.onend = () => setVoiceListening(false)
+    recognition.onerror = () => {
+      setVoiceListening(false)
+      setStorageError('Voice recognition stopped. You can type your message instead.')
+    }
+    ;(recognition as unknown as { lang: string; continuous: boolean; interimResults: boolean }).lang = 'fa-IR'
+    ;(recognition as unknown as { continuous: boolean }).continuous = false
+    ;(recognition as unknown as { interimResults: boolean }).interimResults = false
+    setVoiceListening(true)
+    recognition.start()
   }
 
   async function deleteCurrentConversation() {
@@ -208,6 +303,12 @@ export function ChatPanel({
                     <span className="sr-only">{m.role === 'user' ? 'You:' : 'KYLOOT:'}</span>
                     {m.parts.map((part, i) => (part.type === 'text' ? <span key={i}>{part.text}</span> : null))}
                   </div>
+                  {m.role === 'user' && m.parts.some((part) => part.type === 'text') && (
+                    <button type="button" onClick={() => void copyAssistantMessage(m.id, m.parts.map((part) => part.type === 'text' ? part.text : '').join(''))} className="inline-flex h-8 items-center gap-1.5 self-end rounded-lg px-2 text-xs text-muted-foreground hover:bg-accent" aria-label="Copy your message">
+                      {copiedMessageId === m.id ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+                      {copiedMessageId === m.id ? 'Copied' : 'Copy'}
+                    </button>
+                  )}
                   {m.role === 'assistant' && m.parts.some((part) => part.type === 'text') && (
                     <button
                       type="button"
@@ -221,6 +322,21 @@ export function ChatPanel({
                       {copiedMessageId === m.id ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
                       {copiedMessageId === m.id ? 'Copied' : 'Copy'}
                     </button>
+                  )}
+                  {m.role === 'assistant' && m.parts.some((part) => part.type === 'text') && (
+                    <div className="flex flex-wrap items-center gap-1 self-start">
+                      <button type="button" onClick={() => toggleReadAloud(m.id, m.parts.map((part) => part.type === 'text' ? part.text : '').join(''))} className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-xs text-muted-foreground hover:bg-accent" aria-label="Read response aloud">
+                        {speakingMessageId === m.id ? <VolumeX className="size-3.5" /> : <Volume2 className="size-3.5" />}
+                        {speakingMessageId === m.id ? 'Stop' : 'Read aloud'}
+                      </button>
+                      <button type="button" onClick={() => setFeedback((current) => ({ ...current, [m.id]: 'up' }))} className={cn('inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent', feedback[m.id] === 'up' && 'bg-primary/10 text-primary')} aria-label="Helpful response" aria-pressed={feedback[m.id] === 'up'}>
+                        <ThumbsUp className="size-3.5" />
+                      </button>
+                      <button type="button" onClick={() => setFeedback((current) => ({ ...current, [m.id]: 'down' }))} className={cn('inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent', feedback[m.id] === 'down' && 'bg-primary/10 text-primary')} aria-label="Not helpful response" aria-pressed={feedback[m.id] === 'down'}>
+                        <ThumbsDown className="size-3.5" />
+                      </button>
+                      {feedback[m.id] && <span className="text-xs text-muted-foreground">Thanks for your feedback</span>}
+                    </div>
                   )}
                 </div>
               </li>
@@ -253,6 +369,16 @@ export function ChatPanel({
             {storageError || 'The chat request failed. Please try again.'}
           </p>
         )}
+        {uploadedFiles.length > 0 && (
+          <div className="mx-auto mb-2 flex max-w-3xl flex-wrap gap-2">
+            {uploadedFiles.map((file) => (
+              <span key={file.id} className="inline-flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-1.5 text-xs">
+                <span className="max-w-48 truncate">{file.name}</span>
+                <button type="button" onClick={() => void removeUploadedFile(file.id)} aria-label={`Remove ${file.name}`} className="text-muted-foreground hover:text-destructive"><X className="size-3.5" /></button>
+              </span>
+            ))}
+          </div>
+        )}
         <form
           onSubmit={(e) => {
             e.preventDefault()
@@ -261,6 +387,10 @@ export function ChatPanel({
           className="mx-auto flex max-w-3xl items-end gap-2 rounded-2xl border border-input bg-card p-2 shadow-sm transition-shadow focus-within:border-primary focus-within:ring-4 focus-within:ring-primary/15"
         >
           <label htmlFor="chat-input" className="sr-only">Message</label>
+          <input ref={fileInputRef} type="file" multiple accept=".pdf,.txt,.md,.csv,.docx,.xlsx,.png,.jpg,.jpeg,.webp" className="hidden" onChange={(e) => void uploadSelectedFiles(e.target.files)} />
+          <button type="button" onClick={() => fileInputRef.current?.click()} disabled={uploading || busy} className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl text-muted-foreground hover:bg-accent disabled:opacity-40" aria-label="Upload files" title="Upload files">
+            {uploading ? <span className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> : <FileUp className="size-4" />}
+          </button>
           <textarea
             id="chat-input"
             value={input}
@@ -275,6 +405,9 @@ export function ChatPanel({
             disabled={loadingConversation}
             className="max-h-40 min-h-10 flex-1 resize-none bg-transparent px-3 py-2 text-base outline-none placeholder:text-muted-foreground md:text-sm"
           />
+          <button type="button" onClick={toggleVoiceInput} disabled={busy || loadingConversation} className={cn('inline-flex size-10 shrink-0 items-center justify-center rounded-xl text-muted-foreground hover:bg-accent disabled:opacity-40', voiceListening && 'bg-primary/10 text-primary')} aria-label={voiceListening ? 'Stop voice input' : 'Start voice input'} title={voiceListening ? 'Stop voice input' : 'Voice input'}>
+            <Mic className="size-4" />
+          </button>
           {busy ? (
             <button type="button" onClick={() => stop()} className="inline-flex size-10 items-center justify-center rounded-xl bg-inverse text-inverse-foreground" aria-label="Stop generating">
               <Square className="size-3.5 fill-current" />
