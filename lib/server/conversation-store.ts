@@ -59,7 +59,8 @@ export async function listUserConversations(session: string, userId: string) {
   )
   const rows = result.rows ?? []
   const ids = rows.map((row) => row.$id)
-  const counts = new Map<string, number>()\n  const previews = new Map<string, string>()
+  const counts = new Map<string, number>()
+  const previews = new Map<string, string>()
   if (ids.length) {
     const messageResult = await appwriteRequest<RowsResponse>(
       listPath(MESSAGES_TABLE, [
@@ -70,8 +71,12 @@ export async function listUserConversations(session: string, userId: string) {
       { session },
     )
     for (const message of messageResult.rows ?? []) {
-      if (ids.includes(message.conversation_id ?? '')) {
-        counts.set(message.conversation_id!, (counts.get(message.conversation_id!) ?? 0) + 1)
+      const conversationId = message.conversation_id ?? ''
+      if (ids.includes(conversationId)) {
+        counts.set(conversationId, (counts.get(conversationId) ?? 0) + 1)
+        if (!previews.has(conversationId)) {
+          previews.set(conversationId, (message.content ?? '').slice(0, 180))
+        }
       }
     }
   }
