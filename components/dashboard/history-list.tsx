@@ -1,6 +1,6 @@
 'use client'
 
-import { MessageSquareText, Search } from 'lucide-react'
+import { MessageSquareText, Search, Trash2 } from 'lucide-react'
 import Link from 'next/link'
 import { useMemo, useState } from 'react'
 import type { Conversation } from '@/lib/api/types'
@@ -9,19 +9,30 @@ import { getModel, MODELS } from '@/lib/models'
 import { Badge, Panel } from './primitives'
 
 export function HistoryList({ conversations }: { conversations: Conversation[] }) {
+  const [items, setItems] = useState(conversations)
   const [query, setQuery] = useState('')
   const [model, setModel] = useState('all')
 
+  async function deleteConversation(id: string) {
+    if (!window.confirm('Delete this conversation and its saved messages?')) return
+    const response = await fetch(`/api/conversations/${encodeURIComponent(id)}`, { method: 'DELETE' })
+    if (!response.ok) {
+      window.alert('The conversation could not be deleted. Please try again.')
+      return
+    }
+    setItems((current) => current.filter((item) => item.id !== id))
+  }
+
   const filtered = useMemo(() => {
     const q = query.toLowerCase()
-    return conversations.filter(
+    return items.filter(
       (c) => (model === 'all' || c.modelId === model) && (c.title.toLowerCase().includes(q) || c.preview.toLowerCase().includes(q)),
     )
-  }, [conversations, query, model])
+  }, [items, query, model])
 
   return (
     <Panel>
-      {conversations.length > 0 && (
+      {items.length > 0 && (
         <div className="flex flex-col gap-3 border-b border-border p-4 sm:flex-row md:px-6">
           <label className="relative flex-1">
             <span className="sr-only">Search conversations</span>
@@ -46,9 +57,12 @@ export function HistoryList({ conversations }: { conversations: Conversation[] }
               <p className="mt-1 truncate text-sm text-muted-foreground">{c.preview || 'Open saved conversation'}</p>
             </Link>
             <div className="hidden shrink-0 text-right text-xs text-muted-foreground md:block"><p>{formatDate(c.updatedAt)}</p><p>{c.messages} messages</p></div>
+            <button type="button" onClick={() => void deleteConversation(c.id)} className="rounded-lg p-2 text-muted-foreground opacity-70 transition-colors hover:bg-destructive/10 hover:text-destructive sm:opacity-0 sm:group-hover:opacity-100" aria-label={`Delete ${c.title}`} title="Delete conversation">
+              <Trash2 className="size-4" aria-hidden="true" />
+            </button>
           </li>
         ))}
-        {filtered.length === 0 && <li className="px-6 py-12 text-center text-sm text-muted-foreground">{conversations.length === 0 ? 'Saved conversations will appear here after chat history storage is connected.' : 'No conversations match your search.'}</li>}
+        {filtered.length === 0 && <li className="px-6 py-12 text-center text-sm text-muted-foreground">{items.length === 0 ? 'Saved conversations will appear here after chat history storage is connected.' : 'No conversations match your search.'}</li>}
       </ul>
     </Panel>
   )
