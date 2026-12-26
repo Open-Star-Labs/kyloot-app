@@ -1,11 +1,11 @@
 'use client'
 
 import { useChat } from '@ai-sdk/react'
-import { ArrowUp, ChevronDown, RotateCcw, Sparkles, Square } from 'lucide-react'
+import { ArrowUp, RotateCcw, Sparkles, Square } from 'lucide-react'
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { useRouter } from 'next/navigation'
 import { LogoMark } from '@/components/logo'
-import { DEFAULT_MODEL_ID, getModel, MODELS } from '@/lib/models'
+import { DEFAULT_MODEL_ID, getModel } from '@/lib/models'
 import { cn } from '@/lib/utils'
 
 const SUGGESTIONS = [
@@ -16,13 +16,12 @@ const SUGGESTIONS = [
 ]
 
 export function ChatPanel({
-  initialModel,
   initialConversationId,
 }: {
   initialModel?: string
   initialConversationId?: string
 }) {
-  const [model, setModel] = useState(getModel(initialModel)?.id ?? DEFAULT_MODEL_ID)
+  const model = DEFAULT_MODEL_ID
   const [input, setInput] = useState('')
   const [conversationId, setConversationId] = useState<string | undefined>(initialConversationId)
   const [loadingConversation, setLoadingConversation] = useState(Boolean(initialConversationId))
@@ -107,22 +106,11 @@ export function ChatPanel({
   return (
     <div className="flex h-[calc(100dvh-4rem)] flex-col">
       <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3 md:px-8">
-        <label className="relative inline-flex items-center">
-          <span className="sr-only">Model</span>
-          <Sparkles className="pointer-events-none absolute left-3 size-4 text-primary" aria-hidden="true" />
-          <select
-            value={model}
-            onChange={(e) => setModel(e.target.value)}
-            className="h-9 appearance-none rounded-lg border border-input bg-card pr-9 pl-9 text-sm font-medium outline-none focus:border-primary focus:ring-4 focus:ring-primary/15"
-          >
-            {MODELS.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name} · {m.provider}
-              </option>
-            ))}
-          </select>
-          <ChevronDown className="pointer-events-none absolute right-3 size-4 text-muted-foreground" aria-hidden="true" />
-        </label>
+        <div className="inline-flex h-9 items-center gap-2 rounded-lg border border-input bg-card px-3 text-sm font-medium">
+          <Sparkles className="size-4 text-primary" aria-hidden="true" />
+          <span>Gemini 2.5 Flash</span>
+          <span className="text-xs font-normal text-muted-foreground">Google · Preview</span>
+        </div>
         {messages.length > 0 && (
           <button
             type="button"
@@ -144,7 +132,7 @@ export function ChatPanel({
               <LogoMark className="size-12" />
               <h1 className="text-2xl font-semibold text-balance md:text-3xl">What are we building today?</h1>
               <p className="text-muted-foreground">
-                Chatting with <span className="font-medium text-foreground">{getModel(model)?.name}</span>. Switch models anytime.
+                Chatting with <span className="font-medium text-foreground">{getModel(model)?.name}</span>. Gemini is connected for this experimental preview.
               </p>
             </div>
             <div className="grid w-full gap-2 sm:grid-cols-2">
