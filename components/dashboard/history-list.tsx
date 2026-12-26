@@ -41,9 +41,9 @@ export function HistoryList({ conversations }: { conversations: Conversation[] }
         {filtered.map((c) => (
           <li key={c.id} className="group flex items-center gap-4 px-4 py-4 transition-colors hover:bg-surface md:px-6">
             <span className="hidden size-10 shrink-0 items-center justify-center rounded-xl bg-accent text-primary sm:inline-flex"><MessageSquareText className="size-4" aria-hidden="true" /></span>
-            <Link href={`/dashboard/chat?model=${encodeURIComponent(c.modelId)}`} className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2"><p className="truncate font-medium">{c.title}</p><Badge>{getModel(c.modelId)?.name}</Badge></div>
-              <p className="mt-1 truncate text-sm text-muted-foreground">{c.preview}</p>
+            <Link href={`/dashboard/chat?conversationId=${encodeURIComponent(c.id)}&model=${encodeURIComponent(c.modelId)}`} className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2"><p className="truncate font-medium">{c.title}</p>{getModel(c.modelId) && <Badge>{getModel(c.modelId)?.name}</Badge>}</div>
+              <p className="mt-1 truncate text-sm text-muted-foreground">{c.preview || 'Open saved conversation'}</p>
             </Link>
             <div className="hidden shrink-0 text-right text-xs text-muted-foreground md:block"><p>{formatDate(c.updatedAt)}</p><p>{c.messages} messages</p></div>
           </li>
