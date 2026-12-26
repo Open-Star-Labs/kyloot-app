@@ -20,7 +20,7 @@ const MAX_MESSAGE_CHARACTERS = 12_000
 const MAX_TOTAL_MESSAGE_CHARACTERS = 60_000
 const GEMINI_MODEL = 'gemini-3.5-flash-lite'
 const GEMINI_SYSTEM_PROMPT =
-  'You are KYLOOT, a precise and friendly AI assistant inside the KYLOOT workspace. Answer clearly, use Markdown sparingly, and keep responses focused.'
+  'You are KYLOOT, a precise and friendly AI assistant inside the KYLOOT workspace. LANGUAGE RULE: Reply in the same language as the latest user message. If the user writes in Persian, answer naturally and completely in Persian (فارسی); do not switch to English unless asked. Keep product names and code identifiers unchanged when needed. Answer clearly, use Markdown sparingly, and keep responses focused.'
 
 async function loadOwnedImageParts(session: string, fileIds: string[]) {
   const parts: Array<{ inlineData: { mimeType: string; data: string } }> = []
