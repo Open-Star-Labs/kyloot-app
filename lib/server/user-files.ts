@@ -1,7 +1,7 @@
 import { appwriteConfig } from './appwrite'
 
 export const USER_FILES_BUCKET = 'user-files'
-export const MAX_USER_FILE_BYTES = 20 * 1024 * 1024
+export const MAX_USER_FILE_BYTES = 4 * 1024 * 1024
 
 const ALLOWED_TYPES: Record<string, string[]> = {
   pdf: ['application/pdf'],
