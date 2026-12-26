@@ -1,7 +1,7 @@
 'use client'
 
 import { useChat } from '@ai-sdk/react'
-import { ArrowUp, Check, Copy, RotateCcw, Sparkles, Square } from 'lucide-react'
+import { ArrowUp, Check, Copy, Plus, RotateCcw, Sparkles, Square, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { useRouter } from 'next/navigation'
 import { LogoMark } from '@/components/logo'
@@ -27,6 +27,7 @@ export function ChatPanel({
   const [loadingConversation, setLoadingConversation] = useState(Boolean(initialConversationId))
   const [storageError, setStorageError] = useState('')
   const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null)
+  const [deletingConversation, setDeletingConversation] = useState(false)
   const { messages, sendMessage, status, stop, error, regenerate, setMessages } = useChat()
   const scrollRef = useRef<HTMLDivElement>(null)
   const router = useRouter()
@@ -99,6 +100,24 @@ export function ChatPanel({
     }
   }
 
+  async function deleteCurrentConversation() {
+    if (!conversationId || deletingConversation || busy) return
+    if (!window.confirm('Delete this conversation and its saved messages? This cannot be undone.')) return
+    setDeletingConversation(true)
+    try {
+      const response = await fetch(`/api/conversations/${encodeURIComponent(conversationId)}`, { method: 'DELETE' })
+      if (!response.ok) throw new Error('This conversation could not be deleted.')
+      setMessages([])
+      setConversationId(undefined)
+      setStorageError('')
+      router.replace('/dashboard/chat')
+    } catch (cause) {
+      setStorageError(cause instanceof Error ? cause.message : 'This conversation could not be deleted.')
+    } finally {
+      setDeletingConversation(false)
+    }
+  }
+
   function startNewChat() {
     stop()
     setMessages([])
@@ -122,16 +141,31 @@ export function ChatPanel({
           <span>Gemini 3.5 Flash Lite</span>
           <span className="text-xs font-normal text-muted-foreground">Google · Preview</span>
         </div>
-        {messages.length > 0 && (
-          <button
-            type="button"
-            onClick={startNewChat}
-            className="inline-flex h-9 items-center gap-2 rounded-lg px-3 text-sm text-muted-foreground hover:bg-accent hover:text-foreground"
-          >
-            <RotateCcw className="size-4" aria-hidden="true" />
-            <span className="hidden sm:inline">New chat</span>
-          </button>
-        )}
+        <div className="flex items-center gap-1">
+          {conversationId && (
+            <button
+              type="button"
+              onClick={() => void deleteCurrentConversation()}
+              disabled={deletingConversation || busy}
+              className="inline-flex h-9 items-center gap-2 rounded-lg px-3 text-sm text-muted-foreground hover:bg-destructive/10 hover:text-destructive disabled:opacity-40"
+              aria-label="Delete conversation"
+              title="Delete conversation"
+            >
+              <Trash2 className="size-4" aria-hidden="true" />
+              <span className="hidden sm:inline">{deletingConversation ? 'Deleting…' : 'Delete'}</span>
+            </button>
+          )}
+          {messages.length > 0 && (
+            <button
+              type="button"
+              onClick={startNewChat}
+              className="inline-flex h-9 items-center gap-2 rounded-lg px-3 text-sm text-muted-foreground hover:bg-accent hover:text-foreground"
+            >
+              <Plus className="size-4" aria-hidden="true" />
+              <span className="hidden sm:inline">New chat</span>
+            </button>
+          )}
+        </div>
       </div>
 
       <div ref={scrollRef} className="flex-1 overflow-y-auto" aria-live="polite">
@@ -230,7 +264,11 @@ export function ChatPanel({
           <textarea
             id="chat-input"
             value={input}
-            onChange={(e) => setInput(e.target.value)}
+            onChange={(e) => {
+              setInput(e.target.value)
+              e.currentTarget.style.height = 'auto'
+              e.currentTarget.style.height = `${Math.min(e.currentTarget.scrollHeight, 160)}px`
+            }}
             onKeyDown={onKeyDown}
             rows={1}
             placeholder="Message KYLOOT…"
