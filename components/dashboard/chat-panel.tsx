@@ -183,11 +183,25 @@ export function ChatPanel({
       setSpeakingMessageId(null)
       return
     }
+
     window.speechSynthesis.cancel()
+    const voices = window.speechSynthesis.getVoices()
+    const persianVoice = voices.find((voice) => /^fa([_-]|$)/i.test(voice.lang))
+    if (!persianVoice) {
+      setSpeakingMessageId(null)
+      setStorageError('صدای فارسی روی دستگاه یا مرورگر شما نصب/فعال نیست. یک صدای فارسی (Persian / فارسی) در تنظیمات گفتار سیستم اضافه کنید؛ KYLOOT نباید متن فارسی را با صدای انگلیسی بخواند.')
+      return
+    }
+
     const utterance = new SpeechSynthesisUtterance(text)
-    utterance.lang = 'fa-IR'
+    utterance.lang = persianVoice.lang
+    utterance.voice = persianVoice
+    utterance.rate = 0.95
     utterance.onend = () => setSpeakingMessageId(null)
-    utterance.onerror = () => setSpeakingMessageId(null)
+    utterance.onerror = () => {
+      setSpeakingMessageId(null)
+      setStorageError('پخش صدای فارسی انجام نشد. صدای انتخاب‌شده را در تنظیمات گفتار دستگاه بررسی کنید.')
+    }
     setSpeakingMessageId(messageId)
     window.speechSynthesis.speak(utterance)
   }
