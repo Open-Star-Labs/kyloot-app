@@ -29,7 +29,7 @@ async function sendVerification(origin: string, session: string) {
 // Never log request bodies, passwords, secrets or cookies.
 function logFailure(phase: string, error: unknown) {
   const known = error instanceof AppwriteError ? error : null
-  console.error('[KYLOOT] auth failed', { phase, status: known?.status, type: known?.type ?? 'unexpected_error' })
+  console.error('[KYLOOT] auth failed', { phase, status: known?.status, type: known?.type ?? 'unexpected_error', message: known?.message?.slice(0, 240) })
 }
 
 const MESSAGES: Record<string, string> = {
