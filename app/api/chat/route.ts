@@ -159,8 +159,7 @@ export async function POST(req: Request) {
     return Response.json({ error: 'The latest message must be from the user.' }, { status: 400 })
   }
   const userText = latestMessage.parts
-    .filter((part) => part.type === 'text')
-    .map((part) => part.text)
+    .map((part) => part.type === 'text' ? part.text : '')
     .join('')
   if (!userText.trim()) {
     return Response.json({ error: 'A text message is required.' }, { status: 400 })
