@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils'
 type Mode = 'login' | 'signup'
 type SignupStep = 'email' | 'code' | 'details'
 type Errors = Partial<Record<'name' | 'email' | 'password' | 'confirmPassword' | 'code' | 'form', string>>
-const EMAIL_RE = /^\\S+@\\S+\\.\\S+$/
+const EMAIL_RE = /^\S+@\S+\.\S+$/
 
 export function AuthForm({ mode }: { mode: Mode }) {
   const router = useRouter()
@@ -73,8 +73,8 @@ export function AuthForm({ mode }: { mode: Mode }) {
       }
 
       if (signupStep === 'code') {
-        const code = String(form.get('code') ?? '').replace(/\\s/g, '')
-        if (!/^\\d{6}$/.test(code)) {
+        const code = String(form.get('code') ?? '').replace(/\s/g, '')
+        if (!/^\d{6}$/.test(code)) {
           setErrors({ code: 'Enter the 6-digit code from your email.' })
           return
         }
