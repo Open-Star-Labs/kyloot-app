@@ -10,7 +10,7 @@ async function readBody(request: NextRequest) {
   try { return await request.json() as Record<string, unknown> } catch { return {} }
 }
 function text(value: unknown) { return typeof value === 'string' ? value.trim() : '' }
-const validEmail = (email: string) => /^\\S+@\\S+\\.\\S+$/.test(email)
+const validEmail = (email: string) => /^\S+@\S+\.\S+$/.test(email)
 
 function signSignupState(payload: { tokenId: string; tokenCreatedAt: string; email: string }) {
   const key = process.env.APPWRITE_API_KEY?.trim()
@@ -65,9 +65,9 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ac
     }
 
     if (action === 'otp-verify') {
-      const code = text(body.code).replace(/\\s/g, '')
+      const code = text(body.code).replace(/\s/g, '')
       const state = readSignupState(text(body.state))
-      if (!/^\\d{6}$/.test(code)) return NextResponse.json({ error: 'Enter the 6-digit code from your email.' }, { status: 400 })
+      if (!/^\d{6}$/.test(code)) return NextResponse.json({ error: 'Enter the 6-digit code from your email.' }, { status: 400 })
 
       const session = await appwriteRequest<Session>('/account/sessions/token', {
         method: 'POST',
