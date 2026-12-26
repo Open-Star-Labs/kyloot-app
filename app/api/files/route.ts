@@ -39,7 +39,7 @@ export async function POST(request: Request) {
   }
 
   if (file.size > MAX_USER_FILE_BYTES) {
-    return NextResponse.json({ error: 'The maximum file size is 20 MB.' }, { status: 413 })
+    return NextResponse.json({ error: 'The maximum file size is 4 MB.' }, { status: 413 })
   }
 
   const validationError = validateUserFile(file)
