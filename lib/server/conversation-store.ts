@@ -185,3 +185,25 @@ export async function saveConversationMessage(
     },
   )
 }
+
+export async function deleteOwnedConversation(session: string, userId: string, conversationId: string) {
+  await getOwnedConversation(session, userId, conversationId)
+  const result = await appwriteRequest<RowsResponse>(
+    listPath(MESSAGES_TABLE, [
+      query('equal', 'owner_id', [userId]),
+      query('equal', 'conversation_id', [conversationId]),
+      query('limit', undefined, [200]),
+    ]),
+    { session },
+  )
+  for (const row of result.rows ?? []) {
+    await appwriteRequest(
+      `/tablesdb/${DATABASE_ID}/tables/${MESSAGES_TABLE}/rows/${encodeURIComponent(row.$id)}`,
+      { method: 'DELETE', session },
+    )
+  }
+  await appwriteRequest(
+    `/tablesdb/${DATABASE_ID}/tables/${CONVERSATIONS_TABLE}/rows/${encodeURIComponent(conversationId)}`,
+    { method: 'DELETE', session },
+  )
+}
