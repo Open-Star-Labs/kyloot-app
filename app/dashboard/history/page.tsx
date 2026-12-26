@@ -13,7 +13,7 @@ export default async function HistoryPage() {
     <PageContainer>
       <PageHeader
         title="Conversation history"
-        description="Search and revisit every conversation across your workspace."
+        description="Search and revisit conversations saved to your workspace."
         actions={
           <Link href="/dashboard/chat" className={buttonStyles.primary}>
             <Plus className="size-4" aria-hidden="true" />

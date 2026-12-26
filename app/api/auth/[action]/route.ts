@@ -1,8 +1,42 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { appwriteRequest, errorResponse, SESSION_COOKIE, setSessionCookie } from '@/lib/server/appwrite'
+import { AppwriteError, appwriteRequest, errorResponse, SESSION_COOKIE, setSessionCookie } from '@/lib/server/appwrite'
 
 type Account = { $id: string; name: string; email: string; emailVerification: boolean }
 type Session = { secret: string; userId: string }
+
+// Appwrite returns the session secret only to requests made with an API key
+// (scope: sessions.write). Without it the secret is an empty string.
+async function createEmailSession(email: string, password: string) {
+  const session = await appwriteRequest<Session>('/account/sessions/email', {
+    method: 'POST', body: { email, password }, useApiKey: true,
+  })
+  if (!session.secret) {
+    throw new AppwriteError('Sign-in is temporarily unavailable. Please try again later.', 502, 'session_secret_missing')
+  }
+  return session
+}
+
+async function sendVerification(origin: string, session: string) {
+  try {
+    await appwriteRequest('/account/verification', { method: 'POST', session, body: { url: origin + '/verify-email' } })
+    return true
+  } catch (error) {
+    logFailure('verification_email', error)
+    return false
+  }
+}
+
+// Never log request bodies, passwords, secrets or cookies.
+function logFailure(phase: string, error: unknown) {
+  const known = error instanceof AppwriteError ? error : null
+  console.error('[KYLOOT] auth failed', { phase, status: known?.status, type: known?.type ?? 'unexpected_error' })
+}
+
+const MESSAGES: Record<string, string> = {
+  user_already_exists: 'An account with this email already exists. Sign in, continue with GitHub, or use “Forgot password” to set a password.',
+  user_invalid_credentials: 'Incorrect email or password. If you joined with GitHub, continue with GitHub or use “Forgot password” to set a password.',
+  general_rate_limit_exceeded: 'Too many attempts. Please wait a while and try again.',
+}
 
 async function readBody(request: NextRequest) {
   try { return await request.json() as Record<string, unknown> } catch { return {} }
@@ -27,16 +61,19 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ac
         return NextResponse.json({ error: 'Please enter a valid name, email, and password (at least 8 characters).' }, { status: 400 })
       }
       await appwriteRequest('/account', { method: 'POST', body: { userId: crypto.randomUUID(), name, email, password } })
-      const session = await appwriteRequest<Session>('/account/sessions/email', { method: 'POST', body: { email, password } })
-      const user = await appwriteRequest<Account>('/account', { session: session.secret })
-      let verificationSent = false
+      let session: Session
+      let user: Account
       try {
-        await appwriteRequest('/account/verification', {
-          method: 'POST', session: session.secret,
-          body: { url: request.nextUrl.origin + '/verify-email' },
-        })
-        verificationSent = true
-      } catch { /* Account/session remain valid if email delivery is not configured yet. */ }
+        session = await createEmailSession(email, password)
+        user = await appwriteRequest<Account>('/account', { session: session.secret })
+      } catch (error) {
+        logFailure('signup_session', error)
+        return NextResponse.json(
+          { error: 'Your account was created, but we could not sign you in. Please use the sign-in page.', code: 'signed_up_not_signed_in' },
+          { status: 502 },
+        )
+      }
+      const verificationSent = await sendVerification(request.nextUrl.origin, session.secret)
       const response = NextResponse.json({ user, verificationSent }, { status: 201 })
       setSessionCookie(response, session.secret)
       return response
@@ -46,11 +83,22 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ac
       const email = text(body.email).toLowerCase()
       const password = typeof body.password === 'string' ? body.password : ''
       if (!validEmail(email) || !password) return NextResponse.json({ error: 'Enter a valid email address and password.' }, { status: 400 })
-      const session = await appwriteRequest<Session>('/account/sessions/email', { method: 'POST', body: { email, password } })
+      const session = await createEmailSession(email, password)
       const user = await appwriteRequest<Account>('/account', { session: session.secret })
       const response = NextResponse.json({ user })
       setSessionCookie(response, session.secret)
       return response
+    }
+
+    if (action === 'resend') {
+      const session = request.cookies.get(SESSION_COOKIE)?.value
+      if (!session) return NextResponse.json({ error: 'Please sign in to request a new verification email.' }, { status: 401 })
+      const user = await appwriteRequest<Account>('/account', { session })
+      if (user.emailVerification) return NextResponse.json({ message: 'Your email is already verified.' })
+      if (!(await sendVerification(request.nextUrl.origin, session))) {
+        return NextResponse.json({ error: 'We could not send the email. Please try again later.' }, { status: 502 })
+      }
+      return NextResponse.json({ message: 'A new verification email is on its way.' })
     }
 
     if (action === 'recovery') {
@@ -68,7 +116,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ac
       const secret = text(body.secret)
       const session = request.cookies.get(SESSION_COOKIE)?.value
       if (!userId || !secret) return NextResponse.json({ error: 'The verification link is incomplete.' }, { status: 400 })
-      if (!session) return NextResponse.json({ error: 'Please sign in again before verifying your email.' }, { status: 401 })
+      if (!session) return NextResponse.json({ error: 'Sign in first, then open the link from your email again.' }, { status: 401 })
       await appwriteRequest('/account/verification', { method: 'PUT', session, body: { userId, secret } })
       return NextResponse.json({ message: 'Your email has been verified.' })
     }
@@ -85,6 +133,12 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ac
     }
     return NextResponse.json({ error: 'Unknown authentication action.' }, { status: 404 })
   } catch (error) {
+    logFailure(action, error)
+    const friendly = error instanceof AppwriteError && error.type ? MESSAGES[error.type] : undefined
+    if (friendly) {
+      const known = error as AppwriteError
+      return NextResponse.json({ error: friendly, code: known.type }, { status: known.status })
+    }
     return errorResponse(error)
   }
 }

@@ -11,7 +11,8 @@ type AppwriteAccount = {
   email?: string
 }
 
-export default async function OverviewPage() {
+export default async function OverviewPage({ searchParams }: { searchParams: Promise<{ welcome?: string; verification?: string }> }) {
+  const { welcome, verification } = await searchParams
   const cookieStore = await cookies()
   const session = cookieStore.get(SESSION_COOKIE)?.value
   const account = session
@@ -32,6 +33,16 @@ export default async function OverviewPage() {
         }
       />
 
+      {welcome === '1' && (
+        <div role="status" className="rounded-xl border border-primary/20 bg-primary/5 px-4 py-3 text-sm leading-6">
+          {verification === 'sent'
+            ? 'Your account is ready. Check your email for the verification link.'
+            : verification === 'unavailable'
+              ? 'Your account is ready, but the verification email could not be sent yet. You can request it again after signing in.'
+              : 'Your account is ready.'}
+        </div>
+      )}
+
       <section className="overflow-hidden rounded-2xl border border-border bg-card">
         <div className="grid gap-6 p-6 md:grid-cols-[1fr_auto] md:items-center md:p-8">
           <div className="flex flex-col gap-3">
@@ -49,7 +60,7 @@ export default async function OverviewPage() {
           </div>
           <Link href="/dashboard/api" className={buttonStyles.secondary}>
             <KeyRound className="size-4" aria-hidden="true" />
-            Connect a provider
+            View API setup status
             <ArrowRight className="size-4" aria-hidden="true" />
           </Link>
         </div>
