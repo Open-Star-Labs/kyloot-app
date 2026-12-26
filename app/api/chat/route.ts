@@ -159,23 +159,28 @@ export async function POST(req: Request) {
   }
 
   const latestMessage = messages[messages.length - 1]
-  if (latestMessage.role !== 'user') {
-    return Response.json({ error: 'The latest message must be from the user.' }, { status: 400 })
+  const isRegeneration = latestMessage.role === 'assistant'
+  const promptMessages = isRegeneration ? messages.slice(0, -1) : messages
+  const latestPrompt = promptMessages[promptMessages.length - 1]
+  if (!latestPrompt || latestPrompt.role !== 'user') {
+    return Response.json({ error: 'The latest prompt must be a user message.' }, { status: 400 })
   }
-  const userText = latestMessage.parts
+  const userText = latestPrompt.parts
     .map((part) => part.type === 'text' ? part.text : '')
     .join('')
   if (!userText.trim()) {
     return Response.json({ error: 'A text message is required.' }, { status: 400 })
   }
 
-  try {
-    await saveConversationMessage(session, account.$id, body.conversationId, 'user', userText, GEMINI_MODEL_ID)
-  } catch {
-    return Response.json(
-      { error: 'Conversation storage is not ready. Check Appwrite table create and row permissions.' },
-      { status: 503 },
-    )
+  if (!isRegeneration) {
+    try {
+      await saveConversationMessage(session, account.$id, body.conversationId, 'user', userText, GEMINI_MODEL_ID)
+    } catch {
+      return Response.json(
+        { error: 'Conversation storage is not ready. Check Appwrite table create and row permissions.' },
+        { status: 503 },
+      )
+    }
   }
 
   const apiKey = process.env.GEMINI_API_KEY
@@ -183,7 +188,7 @@ export async function POST(req: Request) {
     return Response.json({ error: 'Gemini is not configured for this preview.' }, { status: 503 })
   }
 
-  const contents = messages.map((message) => ({
+  const contents = promptMessages.map((message) => ({
     role: message.role === 'assistant' ? 'model' : 'user',
     parts: message.parts.flatMap((part) =>
       part.type === 'text' ? [{ text: part.text }] : [],
