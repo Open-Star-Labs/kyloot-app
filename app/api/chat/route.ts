@@ -185,9 +185,9 @@ export async function POST(req: Request) {
 
   const contents = messages.map((message) => ({
     role: message.role === 'assistant' ? 'model' : 'user',
-    parts: message.parts
-      .filter((part) => part.type === 'text')
-      .map((part) => ({ text: part.text })),
+    parts: message.parts.flatMap((part) =>
+      part.type === 'text' ? [{ text: part.text }] : [],
+    ),
   }))
 
   let geminiResponse: Response
