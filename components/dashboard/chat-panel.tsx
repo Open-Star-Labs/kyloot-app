@@ -115,7 +115,7 @@ export function ChatPanel({
     const imageFiles = uploadedFiles.filter((file) => file.mimeType.startsWith('image/'))
     const otherFiles = uploadedFiles.filter((file) => !file.mimeType.startsWith('image/'))
     const attachmentNote = otherFiles.length
-      ? `\\n\\n[Other files saved in KYLOOT: ${otherFiles.map((file) => file.name).join(', ')}. Only PNG, JPG, and WebP images are currently sent for visual analysis.]`
+      ? `\n\n[Other files saved in KYLOOT: ${otherFiles.map((file) => file.name).join(', ')}. Only PNG, JPG, and WebP images are currently sent for visual analysis.]`
       : ''
     pendingFileIdsRef.current = imageFiles.map((file) => file.id)
     sendMessage(
@@ -141,7 +141,7 @@ export function ChatPanel({
     setUploading(true)
     setStorageError('')
     try {
-      const added: Array<{ id: string; name: string; size: number }> = []
+      const added: Array<{ id: string; name: string; size: number; mimeType: string }> = []
       for (const file of Array.from(files)) {
         const form = new FormData()
         form.append('file', file)
