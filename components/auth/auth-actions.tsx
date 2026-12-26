@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from 'react'
 import Link from 'next/link'
-import { requestPasswordRecovery, resetPassword, verifyEmail } from '@/lib/api/auth'
+import { requestPasswordRecovery, resendVerification, resetPassword, verifyEmail } from '@/lib/api/auth'
 
 type Mode = 'forgot' | 'verify' | 'reset'
 export function AuthActions({ mode }: { mode: Mode }) {
@@ -27,6 +27,18 @@ export function AuthActions({ mode }: { mode: Mode }) {
       .catch(reason => setError(reason instanceof Error ? reason.message : 'Email verification failed.'))
       .finally(() => setPending(false))
   }, [mode])
+
+  async function resend() {
+    setPending(true)
+    setError('')
+    try {
+      setStatus((await resendVerification()).message)
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'The request could not be completed.')
+    } finally {
+      setPending(false)
+    }
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -56,6 +68,7 @@ export function AuthActions({ mode }: { mode: Mode }) {
     {pending && <p className="text-sm text-muted-foreground">Verifying your email…</p>}
     {status && <p role="status" className="rounded-xl border border-border p-4 text-sm">{status}</p>}
     {error && <p role="alert" className="rounded-xl border border-destructive/30 p-4 text-sm">{error}</p>}
+    {error && <button type="button" onClick={resend} disabled={pending} className="h-12 rounded-xl border border-input bg-card font-medium disabled:opacity-60">Send a new verification email</button>}
     <Link href="/dashboard" className="text-sm text-primary hover:underline">Continue to KYLOOT</Link>
   </div>
 
