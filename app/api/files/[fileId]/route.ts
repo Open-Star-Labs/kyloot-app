@@ -61,9 +61,11 @@ export async function GET(
     }
 
     const safeName = sanitizeFileName(metadata.name)
+    const wantsInline = new URL(request.url).searchParams.get('inline') === '1'
+    const isSafeInlineImage = ['image/png', 'image/jpeg', 'image/webp'].includes((metadata.mimeType || '').toLowerCase())
     const headers = new Headers({
       'Content-Type': metadata.mimeType || 'application/octet-stream',
-      'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(safeName)}`,
+      'Content-Disposition': `${wantsInline && isSafeInlineImage ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(safeName)}`,
       'Cache-Control': 'private, no-store, max-age=0',
       'X-Content-Type-Options': 'nosniff',
     })
