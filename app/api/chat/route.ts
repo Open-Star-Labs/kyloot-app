@@ -69,17 +69,14 @@ export async function POST(req: Request) {
     }
   }
 
-  const messages = body.messages as UIMessage[]
-  const model = typeof body.model === 'string' && MODEL_IDS.includes(body.model) ? body.model : DEFAULT_MODEL_ID
-
-  const result = streamText({
-    model,
-    system:
-      'You are KYLOOT, a precise and friendly AI assistant inside the KYLOOT workspace. Answer clearly, use Markdown sparingly, and keep responses focused.',
-    messages: await convertToModelMessages(messages),
-  })
-
-  return createUIMessageStreamResponse({
-    stream: toUIMessageStream({ stream: result.stream }),
-  })
+  // No provider credentials or approved provider adapter are configured yet.
+  // Never pass a plain model string to streamText here: AI SDK would route it
+  // through the default Vercel AI Gateway, which is not configured for this app.
+  return Response.json(
+    {
+      error: 'KYLOOT chat is in preview mode. No AI provider is connected yet.',
+      code: 'provider_not_configured',
+    },
+    { status: 503 },
+  )
 }
