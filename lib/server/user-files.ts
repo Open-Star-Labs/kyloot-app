@@ -31,7 +31,7 @@ export function sanitizeFileName(value: string) {
 
 export function validateUserFile(file: File) {
   if (file.size < 1) return 'Empty files are not allowed.'
-  if (file.size > MAX_USER_FILE_BYTES) return 'The maximum file size is 20 MB.'
+  if (file.size > MAX_USER_FILE_BYTES) return 'The maximum file size is 4 MB.'
 
   const extension = file.name.split('.').pop()?.toLowerCase() ?? ''
   const allowedMimeTypes = ALLOWED_TYPES[extension]
