@@ -60,3 +60,15 @@ Open `http://localhost:3000`.
 **In development — not a production release.** A GitHub commit or Vercel preview does not mean email delivery, AI provider connectivity, billing, or production security checks have passed.
 
 © Open Star Labs
+
+## Conversation persistence (preview implementation)
+
+The authenticated chat and history routes use the Appwrite `conversations` and `messages` tables in `kyloot_core`. Every row is created with read, update, and delete permissions for its owning Appwrite user only. Server routes resolve the owner from the HttpOnly Appwrite session and verify conversation ownership before reading, saving, or deleting messages.
+
+Before testing this feature, configure the Appwrite table permissions for both `conversations` and `messages`:
+- Keep Row Security enabled.
+- Grant table-level `create("users")` so signed-in users can create rows.
+- Do not grant table-level read, update, or delete access.
+- Keep per-row read/update/delete permissions restricted to the owner; the app assigns these when creating each row.
+
+The current Appwrite table-level permission arrays are empty, so conversation creation will return HTTP 503 until the create permission is configured. This change does not modify Appwrite settings. The chat endpoint also continues to require the server-side Upstash Redis settings described above. File upload and attachment handling are not included in this preview implementation yet.
