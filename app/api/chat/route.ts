@@ -1,7 +1,5 @@
 import { cookies } from 'next/headers'
-import { convertToModelMessages, createUIMessageStreamResponse, streamText, toUIMessageStream, type UIMessage } from 'ai'
 import { appwriteRequest, SESSION_COOKIE } from '@/lib/server/appwrite'
-import { DEFAULT_MODEL_ID, MODEL_IDS } from '@/lib/models'
 
 export const maxDuration = 60
 
