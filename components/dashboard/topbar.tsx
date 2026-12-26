@@ -1,18 +1,22 @@
 'use client'
 
-import { Bell, Menu, Search, X } from 'lucide-react'
+import { Bell, LogOut, Menu, Search, X } from 'lucide-react'
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { Logo } from '@/components/logo'
 import { ThemeToggle } from '@/components/theme-toggle'
+import { signOut } from '@/lib/api/auth'
 import { isApiConfigured } from '@/lib/api/client'
 import { ALL_NAV_ITEMS } from './nav-items'
 import { isActivePath, SidebarNav } from './sidebar'
 
 export function Topbar({ accountName, accountInitials }: { accountName: string; accountInitials: string }) {
   const pathname = usePathname()
+  const router = useRouter()
   const [open, setOpen] = useState(false)
+  const [signingOut, setSigningOut] = useState(false)
+  const [signOutError, setSignOutError] = useState('')
   const current = [...ALL_NAV_ITEMS].reverse().find((i) => isActivePath(pathname, i.href))
 
   useEffect(() => {
@@ -21,6 +25,19 @@ export function Topbar({ accountName, accountInitials }: { accountName: string; 
       document.body.style.overflow = ''
     }
   }, [open])
+
+  async function handleSignOut() {
+    if (signingOut) return
+    setSigningOut(true)
+    setSignOutError('')
+    try {
+      await signOut()
+      window.location.assign('/login')
+    } catch {
+      setSignOutError('Sign out failed. Please try again.')
+      setSigningOut(false)
+    }
+  }
 
   return (
     <>
@@ -74,8 +91,24 @@ export function Topbar({ accountName, accountInitials }: { accountName: string; 
           >
             {accountInitials}
           </Link>
+          <button
+            type="button"
+            onClick={handleSignOut}
+            disabled={signingOut}
+            className="inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-border px-3 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-60"
+            aria-label="Sign out"
+            title="Sign out"
+          >
+            <LogOut className="size-4" aria-hidden="true" />
+            <span className="hidden sm:inline">{signingOut ? 'Signing out…' : 'Sign out'}</span>
+          </button>
         </div>
       </header>
+      {signOutError && (
+        <p role="alert" className="border-b border-destructive/30 bg-destructive/5 px-4 py-2 text-sm text-destructive md:px-8">
+          {signOutError}
+        </p>
+      )}
 
       {open && (
         <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation">
