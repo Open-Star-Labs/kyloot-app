@@ -1,7 +1,7 @@
 'use client'
 
 import { useChat } from '@ai-sdk/react'
-import { ArrowUp, RotateCcw, Sparkles, Square } from 'lucide-react'
+import { ArrowUp, Check, Copy, RotateCcw, Sparkles, Square } from 'lucide-react'
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { useRouter } from 'next/navigation'
 import { LogoMark } from '@/components/logo'
@@ -26,6 +26,7 @@ export function ChatPanel({
   const [conversationId, setConversationId] = useState<string | undefined>(initialConversationId)
   const [loadingConversation, setLoadingConversation] = useState(Boolean(initialConversationId))
   const [storageError, setStorageError] = useState('')
+  const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null)
   const { messages, sendMessage, status, stop, error, regenerate, setMessages } = useChat()
   const scrollRef = useRef<HTMLDivElement>(null)
   const router = useRouter()
@@ -86,6 +87,16 @@ export function ChatPanel({
     }
     sendMessage({ text: value }, { body: { model, conversationId: activeId } })
     setInput('')
+  }
+
+  async function copyAssistantMessage(messageId: string, text: string) {
+    try {
+      await navigator.clipboard.writeText(text)
+      setCopiedMessageId(messageId)
+      window.setTimeout(() => setCopiedMessageId((current) => current === messageId ? null : current), 1800)
+    } catch {
+      setStorageError('Clipboard access is unavailable in this browser.')
+    }
   }
 
   function startNewChat() {
@@ -153,14 +164,30 @@ export function ChatPanel({
             {messages.map((m) => (
               <li key={m.id} className={cn('flex gap-3', m.role === 'user' && 'justify-end')}>
                 {m.role === 'assistant' && <LogoMark className="mt-0.5 size-7 shrink-0" />}
-                <div
-                  className={cn(
-                    'max-w-[85%] text-[15px] leading-relaxed whitespace-pre-wrap',
-                    m.role === 'user' ? 'rounded-2xl rounded-br-md bg-primary px-4 py-2.5 text-primary-foreground' : 'pt-0.5',
+                <div className={cn('flex min-w-0 max-w-[85%] flex-col gap-2', m.role === 'user' && 'items-end')}>
+                  <div
+                    className={cn(
+                      'text-[15px] leading-relaxed whitespace-pre-wrap break-words',
+                      m.role === 'user' ? 'rounded-2xl rounded-br-md bg-primary px-4 py-2.5 text-primary-foreground' : 'pt-0.5',
+                    )}
+                  >
+                    <span className="sr-only">{m.role === 'user' ? 'You:' : 'KYLOOT:'}</span>
+                    {m.parts.map((part, i) => (part.type === 'text' ? <span key={i}>{part.text}</span> : null))}
+                  </div>
+                  {m.role === 'assistant' && m.parts.some((part) => part.type === 'text') && (
+                    <button
+                      type="button"
+                      onClick={() => void copyAssistantMessage(
+                        m.id,
+                        m.parts.map((part) => part.type === 'text' ? part.text : '').join(''),
+                      )}
+                      className="inline-flex h-8 items-center gap-1.5 self-start rounded-lg px-2 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                      aria-label="Copy response"
+                    >
+                      {copiedMessageId === m.id ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+                      {copiedMessageId === m.id ? 'Copied' : 'Copy'}
+                    </button>
                   )}
-                >
-                  <span className="sr-only">{m.role === 'user' ? 'You:' : 'KYLOOT:'}</span>
-                  {m.parts.map((part, i) => (part.type === 'text' ? <span key={i}>{part.text}</span> : null))}
                 </div>
               </li>
             ))}
