@@ -7,17 +7,54 @@ import {
 } from '@/lib/server/conversation-store'
 import { checkChatRateLimit } from '@/lib/server/rate-limit'
 import { GEMINI_MODEL_ID } from '@/lib/models'
+import { appwriteStorageUrl } from '@/lib/server/user-files'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
 
 const MAX_MESSAGES = 60
 const MAX_REQUEST_BYTES = 128 * 1024
+const MAX_IMAGE_ATTACHMENTS = 4
+const MAX_TOTAL_IMAGE_BYTES = 8 * 1024 * 1024
 const MAX_MESSAGE_CHARACTERS = 12_000
 const MAX_TOTAL_MESSAGE_CHARACTERS = 60_000
 const GEMINI_MODEL = 'gemini-3.5-flash-lite'
 const GEMINI_SYSTEM_PROMPT =
   'You are KYLOOT, a precise and friendly AI assistant inside the KYLOOT workspace. Answer clearly, use Markdown sparingly, and keep responses focused.'
+
+async function loadOwnedImageParts(session: string, fileIds: string[]) {
+  const parts: Array<{ inlineData: { mimeType: string; data: string } }> = []
+  let totalBytes = 0
+
+  for (const fileId of fileIds) {
+    const { url, projectId } = appwriteStorageUrl(`/${encodeURIComponent(fileId)}`)
+    const headers = {
+      'X-Appwrite-Project': projectId,
+      'X-Appwrite-Session': session,
+    }
+    const metadataResponse = await fetch(url, { headers, cache: 'no-store' })
+    if (!metadataResponse.ok) throw new Error('ATTACHMENT_NOT_FOUND')
+    const metadata = await metadataResponse.json() as { $id?: string; mimeType?: string; sizeOriginal?: number }
+    const mimeType = (metadata.mimeType || '').toLowerCase()
+    if (metadata.$id !== fileId || !['image/png', 'image/jpeg', 'image/webp'].includes(mimeType)) {
+      throw new Error('UNSUPPORTED_ATTACHMENT')
+    }
+    if (!metadata.sizeOriginal || metadata.sizeOriginal > 4 * 1024 * 1024) {
+      throw new Error('ATTACHMENT_TOO_LARGE')
+    }
+
+    const downloadResponse = await fetch(`${url}/download`, { headers, cache: 'no-store' })
+    if (!downloadResponse.ok) throw new Error('ATTACHMENT_NOT_FOUND')
+    const bytes = new Uint8Array(await downloadResponse.arrayBuffer())
+    totalBytes += bytes.byteLength
+    if (bytes.byteLength !== metadata.sizeOriginal || totalBytes > MAX_TOTAL_IMAGE_BYTES) {
+      throw new Error('ATTACHMENT_TOO_LARGE')
+    }
+    parts.push({ inlineData: { mimeType, data: Buffer.from(bytes).toString('base64') } })
+  }
+
+  return parts
+}
 
 async function readLimitedBody(request: Request, maxBytes: number): Promise<string | null> {
   const contentLength = request.headers.get('content-length')
@@ -98,9 +135,9 @@ export async function POST(req: Request) {
     return Response.json({ error: 'Request is too large.' }, { status: 413 })
   }
 
-  let body: { messages?: unknown; model?: unknown; conversationId?: unknown } | null = null
+  let body: { messages?: unknown; model?: unknown; conversationId?: unknown; fileIds?: unknown } | null = null
   try {
-    body = JSON.parse(rawBody) as { messages?: unknown; model?: unknown; conversationId?: unknown }
+    body = JSON.parse(rawBody) as { messages?: unknown; model?: unknown; conversationId?: unknown; fileIds?: unknown }
   } catch {
     return Response.json({ error: 'Invalid request.' }, { status: 400 })
   }
@@ -113,6 +150,15 @@ export async function POST(req: Request) {
   }
   if (body.model !== GEMINI_MODEL_ID) {
     return Response.json({ error: 'Only Gemini is enabled in this experimental preview.' }, { status: 400 })
+  }
+
+  const fileIds = body.fileIds === undefined ? [] : body.fileIds
+  if (
+    !Array.isArray(fileIds) ||
+    fileIds.length > MAX_IMAGE_ATTACHMENTS ||
+    fileIds.some((id) => typeof id !== 'string' || !/^[A-Za-z0-9._-]{1,36}$/.test(id))
+  ) {
+    return Response.json({ error: 'Choose up to four valid image attachments.' }, { status: 400 })
   }
 
   let totalCharacters = 0
@@ -158,6 +204,20 @@ export async function POST(req: Request) {
     return Response.json({ error: 'Conversation not found.' }, { status: 404 })
   }
 
+  let imageParts: Array<{ inlineData: { mimeType: string; data: string } }> = []
+  try {
+    imageParts = await loadOwnedImageParts(session, fileIds as string[])
+  } catch (error) {
+    const code = error instanceof Error ? error.message : ''
+    const status = code === 'UNSUPPORTED_ATTACHMENT' ? 415 : code === 'ATTACHMENT_TOO_LARGE' ? 413 : 404
+    const message = code === 'UNSUPPORTED_ATTACHMENT'
+      ? 'Only PNG, JPG, and WebP images can be analyzed in chat right now.'
+      : code === 'ATTACHMENT_TOO_LARGE'
+        ? 'The attached images exceed the supported size limit.'
+        : 'An attached image could not be accessed. Please upload it again.'
+    return Response.json({ error: message }, { status })
+  }
+
   const latestMessage = messages[messages.length - 1]
   const isRegeneration = latestMessage.role === 'assistant'
   const promptMessages = isRegeneration ? messages.slice(0, -1) : messages
@@ -174,7 +234,7 @@ export async function POST(req: Request) {
 
   if (!isRegeneration) {
     try {
-      await saveConversationMessage(session, account.$id, body.conversationId, 'user', userText, GEMINI_MODEL_ID)
+      await saveConversationMessage(session, account.$id, body.conversationId, 'user', userText, GEMINI_MODEL_ID, fileIds as string[])
     } catch {
       return Response.json(
         { error: 'Conversation storage is not ready. Check Appwrite table create and row permissions.' },
@@ -188,11 +248,14 @@ export async function POST(req: Request) {
     return Response.json({ error: 'Gemini is not configured for this preview.' }, { status: 503 })
   }
 
-  const contents = promptMessages.map((message) => ({
+  const contents = promptMessages.map((message, index) => ({
     role: message.role === 'assistant' ? 'model' : 'user',
-    parts: message.parts.flatMap((part) =>
-      part.type === 'text' ? [{ text: part.text }] : [],
-    ),
+    parts: [
+      ...message.parts.flatMap((part) =>
+        part.type === 'text' ? [{ text: part.text }] : [],
+      ),
+      ...(index === promptMessages.length - 1 ? imageParts : []),
+    ],
   }))
 
   let geminiResponse: Response
