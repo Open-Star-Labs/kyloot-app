@@ -28,13 +28,18 @@ export function ChatPanel({
   const [storageError, setStorageError] = useState('')
   const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null)
   const [deletingConversation, setDeletingConversation] = useState(false)
-  const [uploadedFiles, setUploadedFiles] = useState<Array<{ id: string; name: string; size: number }>>([])
+  const [uploadedFiles, setUploadedFiles] = useState<Array<{ id: string; name: string; size: number; mimeType: string }>>([])
+  const [messageFileIds, setMessageFileIds] = useState<Record<string, string[]>>({})
   const [uploading, setUploading] = useState(false)
   const [voiceListening, setVoiceListening] = useState(false)
+  const [voiceBusy, setVoiceBusy] = useState(false)
   const [speakingMessageId, setSpeakingMessageId] = useState<string | null>(null)
   const [feedback, setFeedback] = useState<Record<string, 'up' | 'down'>>({})
   const fileInputRef = useRef<HTMLInputElement>(null)
-  const recognitionRef = useRef<{ start: () => void; stop: () => void; onresult: ((event: unknown) => void) | null; onend: (() => void) | null; onerror: (() => void) | null } | null>(null)
+  const recorderRef = useRef<MediaRecorder | null>(null)
+  const mediaStreamRef = useRef<MediaStream | null>(null)
+  const voiceChunksRef = useRef<Blob[]>([])
+  const pendingFileIdsRef = useRef<string[]>([])
   const { messages, sendMessage, status, stop, error, regenerate, setMessages } = useChat()
   const scrollRef = useRef<HTMLDivElement>(null)
   const router = useRouter()
@@ -71,6 +76,20 @@ export function ChatPanel({
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' })
   }, [messages])
 
+  useEffect(() => {
+    if (!pendingFileIdsRef.current.length) return
+    const latestUserMessage = [...messages].reverse().find((message) => message.role === 'user')
+    if (!latestUserMessage) return
+    const ids = pendingFileIdsRef.current
+    pendingFileIdsRef.current = []
+    setMessageFileIds((current) => ({ ...current, [latestUserMessage.id]: ids }))
+  }, [messages])
+
+  useEffect(() => () => {
+    mediaStreamRef.current?.getTracks().forEach((track) => track.stop())
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel()
+  }, [])
+
   async function submit(text: string) {
     const value = text.trim()
     if (!value || busy || loadingConversation) return
@@ -93,10 +112,16 @@ export function ChatPanel({
         return
       }
     }
-    const attachmentNote = uploadedFiles.length
-      ? `\\n\\n[Files saved to your KYLOOT workspace: ${uploadedFiles.map((file) => file.name).join(', ')}. File-content analysis is not enabled yet.]`
+    const imageFiles = uploadedFiles.filter((file) => file.mimeType.startsWith('image/'))
+    const otherFiles = uploadedFiles.filter((file) => !file.mimeType.startsWith('image/'))
+    const attachmentNote = otherFiles.length
+      ? `\\n\\n[Other files saved in KYLOOT: ${otherFiles.map((file) => file.name).join(', ')}. Only PNG, JPG, and WebP images are currently sent for visual analysis.]`
       : ''
-    sendMessage({ text: value + attachmentNote }, { body: { model, conversationId: activeId } })
+    pendingFileIdsRef.current = imageFiles.map((file) => file.id)
+    sendMessage(
+      { text: value + attachmentNote },
+      { body: { model, conversationId: activeId, fileIds: imageFiles.map((file) => file.id) } },
+    )
     setInput('')
     setUploadedFiles([])
   }
@@ -121,7 +146,7 @@ export function ChatPanel({
         const form = new FormData()
         form.append('file', file)
         const response = await fetch('/api/files', { method: 'POST', body: form })
-        const result = await response.json() as { file?: { id: string; name: string; size: number }; error?: string }
+        const result = await response.json() as { file?: { id: string; name: string; size: number; mimeType: string }; error?: string }
         if (!response.ok || !result.file) throw new Error(result.error || 'File upload failed.')
         added.push(result.file)
       }
@@ -163,36 +188,110 @@ export function ChatPanel({
     window.speechSynthesis.speak(utterance)
   }
 
-  function toggleVoiceInput() {
+  async function sendVoiceRecording(blob: Blob) {
+    if (!blob.size) {
+      setStorageError('No audio was recorded. Please try again.')
+      return
+    }
+    if (blob.size > 2.5 * 1024 * 1024) {
+      setStorageError('The voice message is too large. Please record a shorter message.')
+      return
+    }
+    setVoiceBusy(true)
+    setStorageError('')
+    try {
+      let activeId = conversationId
+      if (!activeId) {
+        const createResponse = await fetch('/api/conversations', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ title: 'Voice conversation', modelId: model }),
+        })
+        const created = await createResponse.json() as { id?: string; error?: string }
+        if (!createResponse.ok || !created.id) throw new Error(created.error || 'Could not create a conversation.')
+        activeId = created.id
+        setConversationId(activeId)
+        router.replace(`/dashboard/chat?conversationId=${encodeURIComponent(activeId)}&model=${encodeURIComponent(model)}`)
+      }
+
+      const bytes = new Uint8Array(await blob.arrayBuffer())
+      let binary = ''
+      for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+        binary += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + 0x8000, bytes.length)))
+      }
+      const response = await fetch('/api/voice', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          conversationId: activeId,
+          mimeType: blob.type || 'audio/webm',
+          audioBase64: btoa(binary),
+        }),
+      })
+      const result = await response.json() as { transcript?: string; response?: string; error?: string }
+      if (!response.ok || !result.transcript || !result.response) {
+        throw new Error(result.error || 'KYLOOT could not process this voice message.')
+      }
+
+      const userMessage = {
+        id: crypto.randomUUID(),
+        role: 'user' as const,
+        parts: [{ type: 'text' as const, text: result.transcript }],
+      }
+      const assistantMessage = {
+        id: crypto.randomUUID(),
+        role: 'assistant' as const,
+        parts: [{ type: 'text' as const, text: result.response }],
+      }
+      setMessages([...messages, userMessage, assistantMessage])
+      toggleReadAloud(assistantMessage.id, result.response)
+    } catch (cause) {
+      setStorageError(cause instanceof Error ? cause.message : 'Voice chat failed. Please try again.')
+    } finally {
+      setVoiceBusy(false)
+    }
+  }
+
+  async function toggleVoiceInput() {
     if (voiceListening) {
-      recognitionRef.current?.stop()
+      recorderRef.current?.stop()
       setVoiceListening(false)
       return
     }
-    const SpeechRecognitionCtor = (window as unknown as { SpeechRecognition?: new () => typeof recognitionRef.current; webkitSpeechRecognition?: new () => typeof recognitionRef.current }).SpeechRecognition
-      ?? (window as unknown as { webkitSpeechRecognition?: new () => typeof recognitionRef.current }).webkitSpeechRecognition
-    if (!SpeechRecognitionCtor) {
-      setStorageError('Voice input is not supported in this browser. Try a browser with speech recognition support.')
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      setStorageError('Audio recording is not supported in this browser. Please use a recent browser with microphone access.')
       return
     }
-    const recognition = new SpeechRecognitionCtor()
-    if (!recognition) return
-    recognitionRef.current = recognition
-    recognition.onresult = (event: unknown) => {
-      const result = event as { results?: ArrayLike<ArrayLike<{ transcript?: string }>> }
-      const transcript = result.results?.[0]?.[0]?.transcript
-      if (transcript) setInput((current) => current ? current + ' ' + transcript : transcript)
-    }
-    recognition.onend = () => setVoiceListening(false)
-    recognition.onerror = () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      mediaStreamRef.current = stream
+      voiceChunksRef.current = []
+      const preferredType = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4']
+        .find((type) => MediaRecorder.isTypeSupported(type))
+      const recorder = new MediaRecorder(stream, preferredType ? { mimeType: preferredType } : undefined)
+      recorderRef.current = recorder
+      recorder.ondataavailable = (event) => {
+        if (event.data.size) voiceChunksRef.current.push(event.data)
+      }
+      recorder.onerror = () => {
+        setVoiceListening(false)
+        setStorageError('Microphone recording failed. Check the browser microphone permission.')
+        stream.getTracks().forEach((track) => track.stop())
+      }
+      recorder.onstop = () => {
+        const recording = new Blob(voiceChunksRef.current, { type: recorder.mimeType || 'audio/webm' })
+        stream.getTracks().forEach((track) => track.stop())
+        mediaStreamRef.current = null
+        recorderRef.current = null
+        void sendVoiceRecording(recording)
+      }
+      recorder.start(250)
+      setVoiceListening(true)
+      setStorageError('Recording… press the microphone button again to send your voice message.')
+    } catch {
+      setStorageError('Microphone permission was denied or the microphone is unavailable.')
       setVoiceListening(false)
-      setStorageError('Voice recognition stopped. You can type your message instead.')
     }
-    ;(recognition as unknown as { lang: string; continuous: boolean; interimResults: boolean }).lang = 'fa-IR'
-    ;(recognition as unknown as { continuous: boolean }).continuous = false
-    ;(recognition as unknown as { interimResults: boolean }).interimResults = false
-    setVoiceListening(true)
-    recognition.start()
   }
 
   async function deleteCurrentConversation() {
@@ -290,7 +389,9 @@ export function ChatPanel({
           </div>
         ) : (
           <ol className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-8 md:px-8">
-            {messages.map((m) => (
+            {messages.map((m) => {
+              const attachments = (m as typeof m & { attachments?: string[] }).attachments ?? messageFileIds[m.id] ?? []
+              return (
               <li key={m.id} className={cn('flex gap-3', m.role === 'user' && 'justify-end')}>
                 {m.role === 'assistant' && <LogoMark className="mt-0.5 size-7 shrink-0" />}
                 <div className={cn('flex min-w-0 max-w-[85%] flex-col gap-2', m.role === 'user' && 'items-end')}>
@@ -303,6 +404,19 @@ export function ChatPanel({
                     <span className="sr-only">{m.role === 'user' ? 'You:' : 'KYLOOT:'}</span>
                     {m.parts.map((part, i) => (part.type === 'text' ? <span key={i}>{part.text}</span> : null))}
                   </div>
+                  {attachments.length > 0 && (
+                    <div className="flex flex-wrap gap-2">
+                      {attachments.map((fileId) => (
+                        <img
+                          key={fileId}
+                          src={`/api/files/${encodeURIComponent(fileId)}?inline=1`}
+                          alt="Attached image"
+                          className="max-h-64 max-w-full rounded-xl border border-border object-contain"
+                          loading="lazy"
+                        />
+                      ))}
+                    </div>
+                  )}
                   {m.role === 'user' && m.parts.some((part) => part.type === 'text') && (
                     <button type="button" onClick={() => void copyAssistantMessage(m.id, m.parts.map((part) => part.type === 'text' ? part.text : '').join(''))} className="inline-flex h-8 items-center gap-1.5 self-end rounded-lg px-2 text-xs text-muted-foreground hover:bg-accent" aria-label="Copy your message">
                       {copiedMessageId === m.id ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
@@ -340,7 +454,8 @@ export function ChatPanel({
                   )}
                 </div>
               </li>
-            ))}
+              )
+            })}
             {status === 'submitted' && (
               <li className="flex gap-3">
                 <LogoMark className="size-7 shrink-0" />
@@ -370,12 +485,17 @@ export function ChatPanel({
           </p>
         )}
         {uploadedFiles.length > 0 && (
-          <div className="mx-auto mb-2 flex max-w-3xl flex-wrap gap-2">
+          <div className="mx-auto mb-2 flex max-w-3xl flex-wrap gap-3">
             {uploadedFiles.map((file) => (
-              <span key={file.id} className="inline-flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-1.5 text-xs">
-                <span className="max-w-48 truncate">{file.name}</span>
-                <button type="button" onClick={() => void removeUploadedFile(file.id)} aria-label={`Remove ${file.name}`} className="text-muted-foreground hover:text-destructive"><X className="size-3.5" /></button>
-              </span>
+              <div key={file.id} className="relative flex max-w-44 flex-col gap-1 rounded-xl border border-border bg-card p-2 text-xs">
+                {file.mimeType.startsWith('image/') ? (
+                  <img src={`/api/files/${encodeURIComponent(file.id)}?inline=1`} alt={file.name} className="h-24 w-36 rounded-lg object-cover" />
+                ) : (
+                  <div className="flex h-24 w-36 items-center justify-center rounded-lg bg-muted"><FileUp className="size-6 text-muted-foreground" /></div>
+                )}
+                <span className="max-w-36 truncate" title={file.name}>{file.name}</span>
+                <button type="button" onClick={() => void removeUploadedFile(file.id)} aria-label={`Remove ${file.name}`} className="absolute right-1 top-1 inline-flex size-7 items-center justify-center rounded-full bg-background/90 text-muted-foreground hover:text-destructive"><X className="size-3.5" /></button>
+              </div>
             ))}
           </div>
         )}
@@ -405,8 +525,8 @@ export function ChatPanel({
             disabled={loadingConversation}
             className="max-h-40 min-h-10 flex-1 resize-none bg-transparent px-3 py-2 text-base outline-none placeholder:text-muted-foreground md:text-sm"
           />
-          <button type="button" onClick={toggleVoiceInput} disabled={busy || loadingConversation} className={cn('inline-flex size-10 shrink-0 items-center justify-center rounded-xl text-muted-foreground hover:bg-accent disabled:opacity-40', voiceListening && 'bg-primary/10 text-primary')} aria-label={voiceListening ? 'Stop voice input' : 'Start voice input'} title={voiceListening ? 'Stop voice input' : 'Voice input'}>
-            <Mic className="size-4" />
+          <button type="button" onClick={() => void toggleVoiceInput()} disabled={busy || voiceBusy || loadingConversation} className={cn('inline-flex size-10 shrink-0 items-center justify-center rounded-xl text-muted-foreground hover:bg-accent disabled:opacity-40', (voiceListening || voiceBusy) && 'bg-primary/10 text-primary')} aria-label={voiceListening ? 'Stop and send voice message' : voiceBusy ? 'Processing voice message' : 'Start voice chat'} title={voiceListening ? 'Stop and send voice message' : voiceBusy ? 'Processing voice message' : 'Voice chat'}>
+            {voiceBusy ? <span className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> : voiceListening ? <Square className="size-3.5 fill-current" /> : <Mic className="size-4" />}
           </button>
           {busy ? (
             <button type="button" onClick={() => stop()} className="inline-flex size-10 items-center justify-center rounded-xl bg-inverse text-inverse-foreground" aria-label="Stop generating">
@@ -423,7 +543,8 @@ export function ChatPanel({
             </button>
           )}
         </form>
-        <p className="mt-2 text-center text-xs text-muted-foreground">Responses are generated by AI and may be inaccurate.</p>
+        <p className="mt-2 text-center text-xs text-muted-foreground">{voiceListening ? 'Recording… press the microphone again to send.' : voiceBusy ? 'KYLOOT is processing your voice message…' : 'Voice chat records one message at a time; KYLOOT replies with spoken audio.'}</p>
+        <p className="mt-1 text-center text-xs text-muted-foreground">Responses are generated by AI and may be inaccurate.</p>
       </div>
     </div>
   )
