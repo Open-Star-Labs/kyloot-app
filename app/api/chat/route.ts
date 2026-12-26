@@ -1,12 +1,12 @@
 import { cookies } from 'next/headers'
-import { convertToModelMessages, createUIMessageStreamResponse, streamText, toUIMessageStream, type UIMessage } from 'ai'
+import { createUIMessageStream, createUIMessageStreamResponse, type UIMessage } from 'ai'
 import { appwriteRequest, SESSION_COOKIE } from '@/lib/server/appwrite'
 import {
   getOwnedConversation,
   saveConversationMessage,
 } from '@/lib/server/conversation-store'
 import { checkChatRateLimit } from '@/lib/server/rate-limit'
-import { DEFAULT_MODEL_ID, MODEL_IDS } from '@/lib/models'
+import { GEMINI_MODEL_ID } from '@/lib/models'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -15,6 +15,9 @@ const MAX_MESSAGES = 60
 const MAX_REQUEST_BYTES = 128 * 1024
 const MAX_MESSAGE_CHARACTERS = 12_000
 const MAX_TOTAL_MESSAGE_CHARACTERS = 60_000
+const GEMINI_MODEL = 'gemini-2.5-flash'
+const GEMINI_SYSTEM_PROMPT =
+  'You are KYLOOT, a precise and friendly AI assistant inside the KYLOOT workspace. Answer clearly, use Markdown sparingly, and keep responses focused.'
 
 async function readLimitedBody(request: Request, maxBytes: number): Promise<string | null> {
   const contentLength = request.headers.get('content-length')
@@ -108,6 +111,9 @@ export async function POST(req: Request) {
   if (typeof body.conversationId !== 'string' || body.conversationId.length > 36) {
     return Response.json({ error: 'A valid conversation is required.' }, { status: 400 })
   }
+  if (body.model !== GEMINI_MODEL_ID) {
+    return Response.json({ error: 'Only Gemini is enabled in this experimental preview.' }, { status: 400 })
+  }
 
   let totalCharacters = 0
   for (const item of body.messages) {
@@ -146,8 +152,6 @@ export async function POST(req: Request) {
   }
 
   const messages = body.messages as UIMessage[]
-  const model = typeof body.model === 'string' && MODEL_IDS.includes(body.model) ? body.model : DEFAULT_MODEL_ID
-
   try {
     await getOwnedConversation(session, account.$id, body.conversationId)
   } catch {
@@ -166,7 +170,7 @@ export async function POST(req: Request) {
   }
 
   try {
-    await saveConversationMessage(session, account.$id, body.conversationId, 'user', userText, model)
+    await saveConversationMessage(session, account.$id, body.conversationId, 'user', userText, GEMINI_MODEL_ID)
   } catch {
     return Response.json(
       { error: 'Conversation storage is not ready. Check Appwrite table create and row permissions.' },
@@ -174,24 +178,122 @@ export async function POST(req: Request) {
     )
   }
 
-  const result = streamText({
-    model,
-    maxOutputTokens: 2048,
-    system:
-      'You are KYLOOT, a precise and friendly AI assistant inside the KYLOOT workspace. Answer clearly, use Markdown sparingly, and keep responses focused.',
-    messages: await convertToModelMessages(messages),
-    onFinish: async ({ text }) => {
+  const apiKey = process.env.GEMINI_API_KEY
+  if (!apiKey) {
+    return Response.json({ error: 'Gemini is not configured for this preview.' }, { status: 503 })
+  }
+
+  const contents = messages.map((message) => ({
+    role: message.role === 'assistant' ? 'model' : 'user',
+    parts: message.parts
+      .filter((part) => part.type === 'text')
+      .map((part) => ({ text: part.text })),
+  }))
+
+  let geminiResponse: Response
+  try {
+    geminiResponse = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:streamGenerateContent?alt=sse`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey,
+        },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: GEMINI_SYSTEM_PROMPT }] },
+          contents,
+          generationConfig: { maxOutputTokens: 2048 },
+        }),
+        cache: 'no-store',
+        signal: req.signal,
+      },
+    )
+  } catch (error) {
+    console.error('[KYLOOT] Gemini connection failed', {
+      type: error instanceof Error ? error.name : 'unknown_error',
+    })
+    return Response.json({ error: 'Could not connect to Gemini. Please try again.' }, { status: 502 })
+  }
+
+  if (!geminiResponse.ok || !geminiResponse.body) {
+    console.error('[KYLOOT] Gemini API rejected the request', { status: geminiResponse.status })
+    return Response.json(
+      { error: 'Gemini could not accept the request. Check the preview API key and try again.' },
+      { status: 502 },
+    )
+  }
+
+  const stream = createUIMessageStream({
+    originalMessages: messages,
+    execute: async ({ writer }) => {
+      writer.write({ type: 'start' })
+      const textId = crypto.randomUUID()
+      writer.write({ type: 'text-start', id: textId })
+
+      const reader = geminiResponse.body!.getReader()
+      const decoder = new TextDecoder()
+      let buffer = ''
+      let fullText = ''
+
+      const processLine = (line: string) => {
+        if (!line.startsWith('data:')) return
+        const data = line.slice(5).trim()
+        if (!data || data === '[DONE]') return
+
+        let event: {
+          candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>
+        }
+        try {
+          event = JSON.parse(data)
+        } catch {
+          return
+        }
+
+        const parts = event.candidates?.[0]?.content?.parts ?? []
+        for (const part of parts) {
+          if (typeof part.text !== 'string' || !part.text) continue
+          fullText += part.text
+          writer.write({ type: 'text-delta', id: textId, delta: part.text })
+        }
+      }
+
       try {
-        await saveConversationMessage(session, account.$id, body.conversationId as string, 'assistant', text, model)
+        while (true) {
+          const { done, value } = await reader.read()
+          buffer += decoder.decode(value ?? new Uint8Array(), { stream: !done })
+          const lines = buffer.split(/\r?\n/)
+          buffer = lines.pop() ?? ''
+          for (const line of lines) processLine(line)
+          if (done) break
+        }
+        if (buffer.trim()) processLine(buffer)
+      } finally {
+        reader.releaseLock()
+      }
+
+      writer.write({ type: 'text-end', id: textId })
+      if (!fullText.trim()) throw new Error('Gemini returned an empty response.')
+
+      try {
+        await saveConversationMessage(
+          session,
+          account.$id,
+          body.conversationId as string,
+          'assistant',
+          fullText,
+          GEMINI_MODEL_ID,
+        )
       } catch (error) {
         console.error('[KYLOOT] Assistant message persistence failed', {
           type: error instanceof Error ? error.name : 'unknown_error',
         })
       }
+
+      writer.setOutcome({ status: 'completed' })
     },
+    onError: () => 'Gemini could not complete the response. Please try again.',
   })
 
-  return createUIMessageStreamResponse({
-    stream: toUIMessageStream({ stream: result.stream }),
-  })
+  return createUIMessageStreamResponse({ stream })
 }
