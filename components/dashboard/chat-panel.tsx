@@ -9,10 +9,10 @@ import { DEFAULT_MODEL_ID, getModel } from '@/lib/models'
 import { cn } from '@/lib/utils'
 
 const SUGGESTIONS = [
-  'Draft a launch email for our new routing feature',
-  'Explain retrieval-augmented generation in 3 sentences',
-  'Write a TypeScript function to debounce API calls',
-  'Compare fast vs. flagship models for support triage',
+  'برای شروع یک پروژه جدید از کجا شروع کنم؟',
+  'هوش مصنوعی مولد را ساده توضیح بده.',
+  'یک تابع TypeScript برای مدیریت درخواست‌های API بنویس.',
+  'برای بهتر شدن ایده‌ام چند پیشنهاد بده.',
 ]
 
 export function ChatPanel({
@@ -173,9 +173,9 @@ export function ChatPanel({
     }
   }
 
-  function toggleReadAloud(messageId: string, text: string) {
+  async function toggleReadAloud(messageId: string, text: string) {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
-      setStorageError('Text-to-speech is not supported in this browser.')
+      setStorageError('مرورگر شما از تبدیل متن به گفتار پشتیبانی نمی‌کند.')
       return
     }
     if (speakingMessageId === messageId) {
@@ -184,26 +184,47 @@ export function ChatPanel({
       return
     }
 
-    window.speechSynthesis.cancel()
-    const voices = window.speechSynthesis.getVoices()
+    const synth = window.speechSynthesis
+    synth.cancel()
+
+    // Firefox and some Windows speech services load their voice list asynchronously.
+    let voices = synth.getVoices()
+    if (!voices.length) {
+      await new Promise<void>((resolve) => {
+        let settled = false
+        const finish = () => {
+          if (settled) return
+          settled = true
+          synth.removeEventListener('voiceschanged', finish)
+          window.clearTimeout(timeoutId)
+          resolve()
+        }
+        const timeoutId = window.setTimeout(finish, 1800)
+        synth.addEventListener('voiceschanged', finish)
+      })
+      voices = synth.getVoices()
+    }
+
     const persianVoice = voices.find((voice) => /^fa([_-]|$)/i.test(voice.lang))
     if (!persianVoice) {
       setSpeakingMessageId(null)
-      setStorageError('صدای فارسی روی دستگاه یا مرورگر شما نصب/فعال نیست. یک صدای فارسی (Persian / فارسی) در تنظیمات گفتار سیستم اضافه کنید؛ KYLOOT نباید متن فارسی را با صدای انگلیسی بخواند.')
+      setStorageError('صدای فارسی روی ویندوز یا مرورگر فعال نیست. یک صدای فارسی (Persian / فارسی) به تنظیمات گفتار دستگاه اضافه کن؛ پاسخ با صدای انگلیسی خوانده نمی‌شود.')
       return
     }
 
-    const utterance = new SpeechSynthesisUtterance(text)
+    // Keep the displayed brand spelling, but pronounce it naturally in Persian audio.
+    const spokenText = text.replace(/\\bKYLOOT\\b/gi, 'کایلوت')
+    const utterance = new SpeechSynthesisUtterance(spokenText)
     utterance.lang = persianVoice.lang
     utterance.voice = persianVoice
     utterance.rate = 0.95
     utterance.onend = () => setSpeakingMessageId(null)
     utterance.onerror = () => {
       setSpeakingMessageId(null)
-      setStorageError('پخش صدای فارسی انجام نشد. صدای انتخاب‌شده را در تنظیمات گفتار دستگاه بررسی کنید.')
+      setStorageError('پخش صدای فارسی انجام نشد. تنظیمات صدای فارسی دستگاه را بررسی کن.')
     }
     setSpeakingMessageId(messageId)
-    window.speechSynthesis.speak(utterance)
+    synth.speak(utterance)
   }
 
   async function sendVoiceRecording(blob: Blob) {
@@ -261,7 +282,7 @@ export function ChatPanel({
         role: 'assistant' as const,
         parts: [{ type: 'text' as const, text: result.response }],
       }
-      setMessages([...messages, userMessage, assistantMessage])
+      setMessages((current) => [...current, userMessage, assistantMessage])
       toggleReadAloud(assistantMessage.id, result.response)
     } catch (cause) {
       setStorageError(cause instanceof Error ? cause.message : 'Voice chat failed. Please try again.')
