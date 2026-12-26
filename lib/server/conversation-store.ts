@@ -143,6 +143,9 @@ export async function listConversationMessages(session: string, userId: string, 
     id: row.$id,
     role: row.role === 'assistant' ? 'assistant' : 'user',
     parts: [{ type: 'text' as const, text: row.content ?? '' }],
+    attachments: Array.isArray((row as Row & { file_ids?: unknown }).file_ids)
+      ? ((row as Row & { file_ids?: unknown }).file_ids as unknown[]).filter((id): id is string => typeof id === 'string')
+      : [],
     createdAt: row.created_at,
   }))
 }
@@ -154,6 +157,7 @@ export async function saveConversationMessage(
   role: 'user' | 'assistant',
   content: string,
   modelId: string,
+  fileIds: string[] = [],
 ) {
   const now = new Date().toISOString()
   await appwriteRequest(
@@ -169,7 +173,7 @@ export async function saveConversationMessage(
           role,
           content,
           model_id: modelId,
-          file_ids: [],
+          file_ids: fileIds,
           created_at: now,
         },
         permissions: ownerPermissions(userId),
