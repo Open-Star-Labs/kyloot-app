@@ -108,7 +108,7 @@ export function ChatPanel({
       <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3 md:px-8">
         <div className="inline-flex h-9 items-center gap-2 rounded-lg border border-input bg-card px-3 text-sm font-medium">
           <Sparkles className="size-4 text-primary" aria-hidden="true" />
-          <span>Gemini 2.5 Flash</span>
+          <span>Gemini 3.5 Flash Lite</span>
           <span className="text-xs font-normal text-muted-foreground">Google · Preview</span>
         </div>
         {messages.length > 0 && (
