@@ -52,14 +52,14 @@ export async function listUserConversations(session: string, userId: string) {
   const result = await appwriteRequest<RowsResponse>(
     listPath(CONVERSATIONS_TABLE, [
       query('equal', 'owner_id', [userId]),
-      query('orderDesc', 'updated_at'),
+      query('orderDesc', 'created_at'),
       query('limit', undefined, [50]),
     ]),
     { session },
   )
   const rows = result.rows ?? []
   const ids = rows.map((row) => row.$id)
-  const counts = new Map<string, number>()
+  const counts = new Map<string, number>()\n  const previews = new Map<string, string>()
   if (ids.length) {
     const messageResult = await appwriteRequest<RowsResponse>(
       listPath(MESSAGES_TABLE, [
@@ -78,7 +78,7 @@ export async function listUserConversations(session: string, userId: string) {
   return rows.map((row) => ({
     id: row.$id,
     title: row.title || 'New conversation',
-    preview: '',
+    preview: previews.get(row.$id) ?? '',
     modelId: row.model_id || '',
     messages: counts.get(row.$id) ?? 0,
     updatedAt: row.updated_at || row.created_at || new Date().toISOString(),
