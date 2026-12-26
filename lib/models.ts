@@ -14,7 +14,7 @@ export type ModelInfo = {
   capabilities: string[]
 }
 
-export const GEMINI_MODEL_ID = 'google/gemini-2.5-flash'
+export const GEMINI_MODEL_ID = 'google/gemini-3.5-flash-lite'
 
 export const MODELS: ModelInfo[] = [
   {
@@ -45,10 +45,10 @@ export const MODELS: ModelInfo[] = [
   },
   {
     id: GEMINI_MODEL_ID,
-    name: 'Gemini 2.5 Flash',
+    name: 'Gemini 3.5 Flash Lite',
     provider: 'Google',
     tier: 'Fast',
-    description: 'Google Gemini connected directly for the KYLOOT experimental preview.',
+    description: 'Google Gemini 3.5 Flash Lite connected directly for the KYLOOT experimental preview.',
     context: '1M',
     speed: 5,
     intelligence: 4,
