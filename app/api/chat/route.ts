@@ -15,7 +15,7 @@ const MAX_MESSAGES = 60
 const MAX_REQUEST_BYTES = 128 * 1024
 const MAX_MESSAGE_CHARACTERS = 12_000
 const MAX_TOTAL_MESSAGE_CHARACTERS = 60_000
-const GEMINI_MODEL = 'gemini-2.5-flash'
+const GEMINI_MODEL = 'gemini-3.5-flash-lite'
 const GEMINI_SYSTEM_PROMPT =
   'You are KYLOOT, a precise and friendly AI assistant inside the KYLOOT workspace. Answer clearly, use Markdown sparingly, and keep responses focused.'
 
@@ -217,7 +217,11 @@ export async function POST(req: Request) {
   }
 
   if (!geminiResponse.ok || !geminiResponse.body) {
-    console.error('[KYLOOT] Gemini API rejected the request', { status: geminiResponse.status })
+    const errorDetails = await geminiResponse.text().catch(() => '')
+    console.error('[KYLOOT] Gemini API rejected the request', {
+      status: geminiResponse.status,
+      message: errorDetails.slice(0, 500),
+    })
     return Response.json(
       { error: 'Gemini could not accept the request. Check the preview API key and try again.' },
       { status: 502 },
