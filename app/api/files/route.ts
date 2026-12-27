@@ -11,6 +11,40 @@ import {
 
 export const runtime = 'nodejs'
 
+const MAX_MULTIPART_BYTES = MAX_USER_FILE_BYTES + 128 * 1024
+
+async function readLimitedUploadBody(request: Request): Promise<Blob | null> {
+  const contentLength = request.headers.get('content-length')
+  if (contentLength && Number.isFinite(Number(contentLength)) && Number(contentLength) > MAX_MULTIPART_BYTES) {
+    return null
+  }
+
+  const reader = request.body?.getReader()
+  if (!reader) return new Blob([])
+
+  const chunks: Uint8Array[] = []
+  let totalBytes = 0
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      if (!value) continue
+
+      totalBytes += value.byteLength
+      if (totalBytes > MAX_MULTIPART_BYTES) {
+        await reader.cancel().catch(() => undefined)
+        return null
+      }
+      chunks.push(value)
+    }
+  } finally {
+    reader.releaseLock()
+  }
+
+  return new Blob(chunks)
+}
+
 export async function POST(request: Request) {
   if (!isSameOriginRequest(request)) {
     return NextResponse.json({ error: 'Cross-origin requests are not allowed.' }, { status: 403 })
@@ -26,9 +60,19 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Authentication required.' }, { status: 401 })
   }
 
+  const uploadBody = await readLimitedUploadBody(request)
+  if (!uploadBody) {
+    return NextResponse.json({ error: 'The upload request is too large.' }, { status: 413 })
+  }
+
   let form: FormData
   try {
-    form = await request.formData()
+    const boundedRequest = new Request(request.url, {
+      method: 'POST',
+      headers: request.headers,
+      body: uploadBody,
+    })
+    form = await boundedRequest.formData()
   } catch {
     return NextResponse.json({ error: 'A valid multipart file upload is required.' }, { status: 400 })
   }
