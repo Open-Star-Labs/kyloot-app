@@ -160,7 +160,7 @@ export async function saveConversationMessage(
   fileIds: string[] = [],
 ) {
   const now = new Date().toISOString()
-  await appwriteRequest(
+  const savedRow = await appwriteRequest<Row>(
     `/tablesdb/${DATABASE_ID}/tables/${MESSAGES_TABLE}/rows`,
     {
       method: 'POST',
@@ -193,6 +193,7 @@ export async function saveConversationMessage(
       },
     },
   )
+  return savedRow.$id
 }
 
 export async function deleteOwnedConversation(session: string, userId: string, conversationId: string) {
