@@ -208,11 +208,11 @@ export async function POST(request: Request) {
   }
 
   try {
-    await saveConversationMessage(session, account.$id, body.conversationId, 'user', transcript, GEMINI_MODEL_ID)
-    await saveConversationMessage(session, account.$id, body.conversationId, 'assistant', answer, GEMINI_MODEL_ID)
+    const userMessageId = await saveConversationMessage(session, account.$id, body.conversationId, 'user', transcript, GEMINI_MODEL_ID)
+    const assistantMessageId = await saveConversationMessage(session, account.$id, body.conversationId, 'assistant', answer, GEMINI_MODEL_ID)
   } catch {
     return Response.json({ error: 'The voice response was generated, but could not be saved to this conversation.' }, { status: 503 })
   }
 
-  return Response.json({ transcript, response: answer })
+  return Response.json({ transcript, response: answer, userMessageId, assistantMessageId })
 }
