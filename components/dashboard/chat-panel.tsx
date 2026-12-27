@@ -13,16 +13,16 @@ const SUGGESTIONS = [
   'Compare two approaches for building an AI assistant',
 ]
 
-const DEFAULT_MODEL = 'google/gemini-3.8-flash'
-const FAST_MODEL = 'google/gemini-3.5-flash-lite'
+const DEFAULT_MODEL = 'google/gemini-3.5-flash-lite'
+const FLASH_MODEL = 'google/gemini-3.8-flash'
 
 export function ChatPanel({ initialModel }: { initialModel?: string }) {
-  const [model] = useState(initialModel === FAST_MODEL ? FAST_MODEL : DEFAULT_MODEL)
+  const [model] = useState(initialModel === FLASH_MODEL ? FLASH_MODEL : DEFAULT_MODEL)
   const [input, setInput] = useState('')
   const { messages, sendMessage, status, stop, error, regenerate, setMessages } = useChat()
   const scrollRef = useRef<HTMLDivElement>(null)
   const busy = status === 'submitted' || status === 'streaming'
-  const modelName = model === FAST_MODEL ? 'Gemini 3.5 Flash-Lite' : 'Gemini 3.8 Flash'
+  const modelName = model === FLASH_MODEL ? 'Gemini 3.8 Flash' : 'Gemini 3.5 Flash-Lite'
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' })
