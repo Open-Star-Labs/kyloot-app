@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils'
 
 type Mode = 'login' | 'signup'
 type Errors = Partial<Record<'name' | 'email' | 'password' | 'form', string>>
-const EMAIL_RE = /^\\S+@\\S+\\.\\S+$/
+const EMAIL_RE = /^\S+@\S+\.\S+$/
 
 function validate(mode: Mode, data: { name: string; email: string; password: string }): Errors {
   const errors: Errors = {}
