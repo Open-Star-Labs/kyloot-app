@@ -31,8 +31,7 @@ type GeminiStreamChunk = {
 
 function getMessageText(message: UIMessage) {
   return message.parts
-    .filter((part): part is Extract<(typeof message.parts)[number], { type: 'text' }> => part.type === 'text')
-    .map((part) => part.text)
+    .flatMap((part) => (part.type === 'text' ? [part.text] : []))
     .join('\n')
     .trim()
 }
@@ -72,19 +71,20 @@ export async function POST(req: Request) {
   const providerModel = AVAILABLE_MODELS[selectedModel]
 
   let totalChars = 0
-  const contents = body.messages
-    .slice(-MAX_MESSAGES)
-    .map((message) => {
-      if (!message || (message.role !== 'user' && message.role !== 'assistant')) return null
-      const text = getMessageText(message)
-      if (!text || text.length > MAX_MESSAGE_CHARS) return null
-      totalChars += text.length
-      return {
-        role: message.role === 'assistant' ? 'model' : 'user',
-        parts: [{ text }],
-      }
+  const contents: Array<{ role: 'user' | 'model'; parts: Array<{ text: string }> }> = []
+
+  for (const message of body.messages.slice(-MAX_MESSAGES)) {
+    if (!message || (message.role !== 'user' && message.role !== 'assistant')) continue
+
+    const text = getMessageText(message)
+    if (!text || text.length > MAX_MESSAGE_CHARS) continue
+
+    totalChars += text.length
+    contents.push({
+      role: message.role === 'assistant' ? 'model' : 'user',
+      parts: [{ text }],
     })
-    .filter((message): message is { role: 'user' | 'model'; parts: [{ text: string }] } => message !== null)
+  }
 
   if (!contents.length || !contents.some((message) => message.role === 'user') || totalChars > MAX_TOTAL_CHARS) {
     return Response.json({ error: 'The conversation is empty or too large. Please start a new chat.' }, { status: 400 })
