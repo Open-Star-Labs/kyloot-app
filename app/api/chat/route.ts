@@ -19,7 +19,7 @@ const AVAILABLE_MODELS: Record<string, string> = {
   'google/gemini-3.8-flash': 'gemini-3.8-flash',
   'google/gemini-3.5-flash-lite': 'gemini-3.5-flash-lite',
 }
-const DEFAULT_MODEL = 'google/gemini-3.8-flash'
+const DEFAULT_MODEL = 'google/gemini-3.5-flash-lite'
 
 type GeminiStreamChunk = {
   candidates?: Array<{
