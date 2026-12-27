@@ -27,7 +27,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ac
         return NextResponse.json({ error: 'Please enter a valid name, email, and password (at least 8 characters).' }, { status: 400 })
       }
       await appwriteRequest('/account', { method: 'POST', body: { userId: crypto.randomUUID(), name, email, password } })
-      const session = await appwriteRequest<Session>('/account/sessions/email', { method: 'POST', body: { email, password } })
+      const session = await appwriteRequest<Session>('/account/sessions/email', { method: 'POST', body: { email, password }, apiKey: process.env.APPWRITE_API_KEY })
       const user = await appwriteRequest<Account>('/account', { session: session.secret })
       let verificationSent = false
       try {
@@ -46,7 +46,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ac
       const email = text(body.email).toLowerCase()
       const password = typeof body.password === 'string' ? body.password : ''
       if (!validEmail(email) || !password) return NextResponse.json({ error: 'Enter a valid email address and password.' }, { status: 400 })
-      const session = await appwriteRequest<Session>('/account/sessions/email', { method: 'POST', body: { email, password } })
+      const session = await appwriteRequest<Session>('/account/sessions/email', { method: 'POST', body: { email, password }, apiKey: process.env.APPWRITE_API_KEY })
       const user = await appwriteRequest<Account>('/account', { session: session.secret })
       const response = NextResponse.json({ user })
       setSessionCookie(response, session.secret)
