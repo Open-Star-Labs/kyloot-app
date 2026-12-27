@@ -1,25 +1,28 @@
 'use client'
 
 import { useChat } from '@ai-sdk/react'
-import { ArrowUp, ChevronDown, RotateCcw, Sparkles, Square } from 'lucide-react'
+import { ArrowUp, RotateCcw, Sparkles, Square } from 'lucide-react'
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { LogoMark } from '@/components/logo'
-import { DEFAULT_MODEL_ID, getModel, MODELS } from '@/lib/models'
 import { cn } from '@/lib/utils'
 
 const SUGGESTIONS = [
-  'Draft a launch email for our new routing feature',
+  'Help me plan a new software feature',
   'Explain retrieval-augmented generation in 3 sentences',
   'Write a TypeScript function to debounce API calls',
-  'Compare fast vs. flagship models for support triage',
+  'Compare two approaches for building an AI assistant',
 ]
 
+const DEFAULT_MODEL = 'google/gemini-3.8-flash'
+const FAST_MODEL = 'google/gemini-3.5-flash-lite'
+
 export function ChatPanel({ initialModel }: { initialModel?: string }) {
-  const [model, setModel] = useState(getModel(initialModel)?.id ?? DEFAULT_MODEL_ID)
+  const [model] = useState(initialModel === FAST_MODEL ? FAST_MODEL : DEFAULT_MODEL)
   const [input, setInput] = useState('')
   const { messages, sendMessage, status, stop, error, regenerate, setMessages } = useChat()
   const scrollRef = useRef<HTMLDivElement>(null)
   const busy = status === 'submitted' || status === 'streaming'
+  const modelName = model === FAST_MODEL ? 'Gemini 3.5 Flash-Lite' : 'Gemini 3.8 Flash'
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' })
@@ -42,22 +45,10 @@ export function ChatPanel({ initialModel }: { initialModel?: string }) {
   return (
     <div className="flex h-[calc(100dvh-4rem)] flex-col">
       <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3 md:px-8">
-        <label className="relative inline-flex items-center">
-          <span className="sr-only">Model</span>
-          <Sparkles className="pointer-events-none absolute left-3 size-4 text-primary" aria-hidden="true" />
-          <select
-            value={model}
-            onChange={(e) => setModel(e.target.value)}
-            className="h-9 appearance-none rounded-lg border border-input bg-card pr-9 pl-9 text-sm font-medium outline-none focus:border-primary focus:ring-4 focus:ring-primary/15"
-          >
-            {MODELS.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name} · {m.provider}
-              </option>
-            ))}
-          </select>
-          <ChevronDown className="pointer-events-none absolute right-3 size-4 text-muted-foreground" aria-hidden="true" />
-        </label>
+        <div className="inline-flex items-center gap-2 rounded-lg border border-input bg-card px-3 py-2 text-sm font-medium">
+          <Sparkles className="size-4 text-primary" aria-hidden="true" />
+          <span>{modelName}</span>
+        </div>
         {messages.length > 0 && (
           <button
             type="button"
@@ -77,35 +68,39 @@ export function ChatPanel({ initialModel }: { initialModel?: string }) {
               <LogoMark className="size-12" />
               <h1 className="text-2xl font-semibold text-balance md:text-3xl">What are we building today?</h1>
               <p className="text-muted-foreground">
-                Chatting with <span className="font-medium text-foreground">{getModel(model)?.name}</span>. Switch models anytime.
+                Chatting with <span className="font-medium text-foreground">{modelName}</span>.
               </p>
             </div>
             <div className="grid w-full gap-2 sm:grid-cols-2">
-              {SUGGESTIONS.map((s) => (
+              {SUGGESTIONS.map((suggestion) => (
                 <button
-                  key={s}
+                  key={suggestion}
                   type="button"
-                  onClick={() => submit(s)}
+                  onClick={() => submit(suggestion)}
                   className="rounded-xl border border-border bg-card p-4 text-left text-sm leading-relaxed transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md hover:shadow-primary/5"
                 >
-                  {s}
+                  {suggestion}
                 </button>
               ))}
             </div>
           </div>
         ) : (
           <ol className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-8 md:px-8">
-            {messages.map((m) => (
-              <li key={m.id} className={cn('flex gap-3', m.role === 'user' && 'justify-end')}>
-                {m.role === 'assistant' && <LogoMark className="mt-0.5 size-7 shrink-0" />}
+            {messages.map((message) => (
+              <li key={message.id} className={cn('flex gap-3', message.role === 'user' && 'justify-end')}>
+                {message.role === 'assistant' && <LogoMark className="mt-0.5 size-7 shrink-0" />}
                 <div
                   className={cn(
                     'max-w-[85%] text-[15px] leading-relaxed whitespace-pre-wrap',
-                    m.role === 'user' ? 'rounded-2xl rounded-br-md bg-primary px-4 py-2.5 text-primary-foreground' : 'pt-0.5',
+                    message.role === 'user'
+                      ? 'rounded-2xl rounded-br-md bg-primary px-4 py-2.5 text-primary-foreground'
+                      : 'pt-0.5',
                   )}
                 >
-                  <span className="sr-only">{m.role === 'user' ? 'You:' : 'Arcline:'}</span>
-                  {m.parts.map((part, i) => (part.type === 'text' ? <span key={i}>{part.text}</span> : null))}
+                  <span className="sr-only">{message.role === 'user' ? 'You:' : 'KYLOOT:'}</span>
+                  {message.parts.map((part, index) =>
+                    part.type === 'text' ? <span key={index}>{part.text}</span> : null,
+                  )}
                 </div>
               </li>
             ))}
@@ -113,15 +108,22 @@ export function ChatPanel({ initialModel }: { initialModel?: string }) {
               <li className="flex gap-3">
                 <LogoMark className="size-7 shrink-0" />
                 <span className="flex items-center gap-1 pt-2" aria-label="Thinking">
-                  {[0, 1, 2].map((i) => (
-                    <span key={i} className="size-1.5 animate-bounce rounded-full bg-primary" style={{ animationDelay: `${i * 120}ms` }} />
+                  {[0, 1, 2].map((index) => (
+                    <span
+                      key={index}
+                      className="size-1.5 animate-bounce rounded-full bg-primary"
+                      style={{ animationDelay: `${index * 120}ms` }}
+                    />
                   ))}
                 </span>
               </li>
             )}
             {error && (
-              <li role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm">
-                Something went wrong generating a response.
+              <li
+                role="alert"
+                className="flex items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm"
+              >
+                {error.message || 'Something went wrong generating a response.'}
                 <button type="button" onClick={() => regenerate()} className="font-medium text-primary hover:underline">
                   Retry
                 </button>
@@ -133,8 +135,8 @@ export function ChatPanel({ initialModel }: { initialModel?: string }) {
 
       <div className="border-t border-border bg-background px-4 py-4 md:px-8">
         <form
-          onSubmit={(e) => {
-            e.preventDefault()
+          onSubmit={(event) => {
+            event.preventDefault()
             submit(input)
           }}
           className="mx-auto flex max-w-3xl items-end gap-2 rounded-2xl border border-input bg-card p-2 shadow-sm transition-shadow focus-within:border-primary focus-within:ring-4 focus-within:ring-primary/15"
@@ -145,14 +147,19 @@ export function ChatPanel({ initialModel }: { initialModel?: string }) {
           <textarea
             id="chat-input"
             value={input}
-            onChange={(e) => setInput(e.target.value)}
+            onChange={(event) => setInput(event.target.value)}
             onKeyDown={onKeyDown}
             rows={1}
-            placeholder="Message Arcline…"
+            placeholder="Message KYLOOT…"
             className="max-h-40 min-h-10 flex-1 resize-none bg-transparent px-3 py-2 text-base outline-none placeholder:text-muted-foreground md:text-sm"
           />
           {busy ? (
-            <button type="button" onClick={() => stop()} className="inline-flex size-10 items-center justify-center rounded-xl bg-inverse text-inverse-foreground" aria-label="Stop generating">
+            <button
+              type="button"
+              onClick={() => stop()}
+              className="inline-flex size-10 items-center justify-center rounded-xl bg-inverse text-inverse-foreground"
+              aria-label="Stop generating"
+            >
               <Square className="size-3.5 fill-current" />
             </button>
           ) : (
@@ -166,7 +173,9 @@ export function ChatPanel({ initialModel }: { initialModel?: string }) {
             </button>
           )}
         </form>
-        <p className="mt-2 text-center text-xs text-muted-foreground">Responses are generated by AI and may be inaccurate.</p>
+        <p className="mt-2 text-center text-xs text-muted-foreground">
+          Responses are generated by AI and may be inaccurate.
+        </p>
       </div>
     </div>
   )
