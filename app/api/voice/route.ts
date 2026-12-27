@@ -207,9 +207,11 @@ export async function POST(request: Request) {
     return Response.json({ error: 'No clear speech was detected. Please try recording again.' }, { status: 422 })
   }
 
+  let userMessageId: string
+  let assistantMessageId: string
   try {
-    const userMessageId = await saveConversationMessage(session, account.$id, body.conversationId, 'user', transcript, GEMINI_MODEL_ID)
-    const assistantMessageId = await saveConversationMessage(session, account.$id, body.conversationId, 'assistant', answer, GEMINI_MODEL_ID)
+    userMessageId = await saveConversationMessage(session, account.$id, body.conversationId, 'user', transcript, GEMINI_MODEL_ID)
+    assistantMessageId = await saveConversationMessage(session, account.$id, body.conversationId, 'assistant', answer, GEMINI_MODEL_ID)
   } catch {
     return Response.json({ error: 'The voice response was generated, but could not be saved to this conversation.' }, { status: 503 })
   }
