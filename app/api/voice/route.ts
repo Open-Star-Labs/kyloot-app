@@ -11,6 +11,7 @@ export const runtime = 'nodejs'
 export const maxDuration = 60
 
 const MAX_AUDIO_BYTES = 2.5 * 1024 * 1024
+const MAX_VOICE_REQUEST_BYTES = 3.6 * 1024 * 1024
 const AUDIO_TYPES = new Set([
   'audio/webm',
   'audio/ogg',
@@ -22,16 +23,49 @@ const AUDIO_TYPES = new Set([
   'audio/flac',
 ])
 
+async function readLimitedBody(request: Request, maxBytes: number): Promise<string | null> {
+  const contentLength = request.headers.get('content-length')
+  if (contentLength && Number.isFinite(Number(contentLength)) && Number(contentLength) > maxBytes) {
+    return null
+  }
+
+  const reader = request.body?.getReader()
+  if (!reader) return ''
+
+  const chunks: Uint8Array[] = []
+  let totalBytes = 0
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      if (!value) continue
+
+      totalBytes += value.byteLength
+      if (totalBytes > maxBytes) {
+        await reader.cancel().catch(() => undefined)
+        return null
+      }
+      chunks.push(value)
+    }
+  } finally {
+    reader.releaseLock()
+  }
+
+  const bodyBytes = new Uint8Array(totalBytes)
+  let offset = 0
+  for (const chunk of chunks) {
+    bodyBytes.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  return new TextDecoder().decode(bodyBytes)
+}
+
 export async function POST(request: Request) {
   const origin = request.headers.get('origin')
   const fetchSite = request.headers.get('sec-fetch-site')
   if ((origin && origin !== new URL(request.url).origin) || fetchSite === 'cross-site') {
     return Response.json({ error: 'Cross-origin requests are not allowed.' }, { status: 403 })
-  }
-
-  const contentLength = Number(request.headers.get('content-length') || 0)
-  if (contentLength > 3.6 * 1024 * 1024) {
-    return Response.json({ error: 'The voice message is too large. Please record a shorter message.' }, { status: 413 })
   }
 
   const session = (await cookies()).get(SESSION_COOKIE)?.value
@@ -58,9 +92,14 @@ export async function POST(request: Request) {
     )
   }
 
+  const rawBody = await readLimitedBody(request, MAX_VOICE_REQUEST_BYTES)
+  if (rawBody === null) {
+    return Response.json({ error: 'The voice message is too large. Please record a shorter message.' }, { status: 413 })
+  }
+
   let body: { conversationId?: unknown; mimeType?: unknown; audioBase64?: unknown }
   try {
-    body = await request.json() as typeof body
+    body = JSON.parse(rawBody) as typeof body
   } catch {
     return Response.json({ error: 'Invalid voice message.' }, { status: 400 })
   }
