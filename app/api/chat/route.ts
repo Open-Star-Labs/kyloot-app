@@ -1,27 +1,200 @@
-import { convertToModelMessages, createUIMessageStreamResponse, streamText, toUIMessageStream, type UIMessage } from 'ai'
-import { DEFAULT_MODEL_ID, MODEL_IDS } from '@/lib/models'
+import { cookies } from 'next/headers'
+import {
+  createUIMessageStream,
+  createUIMessageStreamResponse,
+  generateId,
+  type UIMessage,
+} from 'ai'
+import { appwriteRequest, SESSION_COOKIE } from '@/lib/server/appwrite'
 
 export const maxDuration = 60
 
 const MAX_MESSAGES = 60
+const MAX_MESSAGE_CHARS = 12_000
+const MAX_TOTAL_CHARS = 40_000
+const SYSTEM_PROMPT =
+  'You are KYLOOT, a precise, friendly AI assistant. Answer clearly, help with learning and software development, and keep responses focused. Use Markdown when it improves readability.'
+
+const AVAILABLE_MODELS: Record<string, string> = {
+  'google/gemini-3.8-flash': 'gemini-3.8-flash',
+  'google/gemini-3.5-flash-lite': 'gemini-3.5-flash-lite',
+}
+const DEFAULT_MODEL = 'google/gemini-3.8-flash'
+
+type GeminiStreamChunk = {
+  candidates?: Array<{
+    content?: { parts?: Array<{ text?: string }> }
+    finishReason?: string
+  }>
+  promptFeedback?: { blockReason?: string }
+}
+
+function getMessageText(message: UIMessage) {
+  return message.parts
+    .filter((part): part is Extract<(typeof message.parts)[number], { type: 'text' }> => part.type === 'text')
+    .map((part) => part.text)
+    .join('\n')
+    .trim()
+}
 
 export async function POST(req: Request) {
-  const body = (await req.json().catch(() => null)) as { messages?: UIMessage[]; model?: unknown } | null
-
-  if (!body || !Array.isArray(body.messages) || body.messages.length === 0 || body.messages.length > MAX_MESSAGES) {
-    return Response.json({ error: 'Invalid request' }, { status: 400 })
+  const session = (await cookies()).get(SESSION_COOKIE)?.value
+  if (!session) {
+    return Response.json({ error: 'Your session has expired. Please sign in again.' }, { status: 401 })
   }
 
-  const model = typeof body.model === 'string' && MODEL_IDS.includes(body.model) ? body.model : DEFAULT_MODEL_ID
+  try {
+    await appwriteRequest('/account', { session })
+  } catch {
+    return Response.json({ error: 'Your session is invalid. Please sign in again.' }, { status: 401 })
+  }
 
-  const result = streamText({
-    model,
-    system:
-      'You are Arcline, a precise and friendly AI assistant inside the Arcline platform. Answer clearly, use Markdown sparingly, and keep responses focused.',
-    messages: await convertToModelMessages(body.messages),
+  const apiKey = process.env.GEMINI_API_KEY
+  if (!apiKey) {
+    return Response.json(
+      { error: 'The AI service is not configured for this deployment. Add GEMINI_API_KEY to the Vercel environment.' },
+      { status: 503 },
+    )
+  }
+
+  const body = (await req.json().catch(() => null)) as
+    | { messages?: UIMessage[]; model?: unknown }
+    | null
+
+  if (!body || !Array.isArray(body.messages) || body.messages.length === 0 || body.messages.length > MAX_MESSAGES) {
+    return Response.json({ error: 'Invalid chat request.' }, { status: 400 })
+  }
+
+  const selectedModel =
+    typeof body.model === 'string' && AVAILABLE_MODELS[body.model]
+      ? body.model
+      : DEFAULT_MODEL
+  const providerModel = AVAILABLE_MODELS[selectedModel]
+
+  let totalChars = 0
+  const contents = body.messages
+    .slice(-MAX_MESSAGES)
+    .map((message) => {
+      if (!message || (message.role !== 'user' && message.role !== 'assistant')) return null
+      const text = getMessageText(message)
+      if (!text || text.length > MAX_MESSAGE_CHARS) return null
+      totalChars += text.length
+      return {
+        role: message.role === 'assistant' ? 'model' : 'user',
+        parts: [{ text }],
+      }
+    })
+    .filter((message): message is { role: 'user' | 'model'; parts: [{ text: string }] } => message !== null)
+
+  if (!contents.length || !contents.some((message) => message.role === 'user') || totalChars > MAX_TOTAL_CHARS) {
+    return Response.json({ error: 'The conversation is empty or too large. Please start a new chat.' }, { status: 400 })
+  }
+
+  const stream = createUIMessageStream({
+    execute: async ({ writer }) => {
+      const messageId = generateId()
+      const textId = generateId()
+      let hasText = false
+
+      writer.write({ type: 'start', messageId })
+      writer.write({ type: 'text-start', id: textId })
+
+      try {
+        const response = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${providerModel}:streamGenerateContent?alt=sse`,
+          {
+            method: 'POST',
+            cache: 'no-store',
+            signal: req.signal,
+            headers: {
+              'Content-Type': 'application/json',
+              'x-goog-api-key': apiKey,
+            },
+            body: JSON.stringify({
+              systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+              contents,
+              generationConfig: {
+                temperature: 0.7,
+                maxOutputTokens: 2048,
+              },
+            }),
+          },
+        )
+
+        if (!response.ok) {
+          const payload = (await response.json().catch(() => null)) as
+            | { error?: { status?: string } }
+            | null
+          console.error('[chat] Gemini request failed', {
+            status: response.status,
+            providerStatus: payload?.error?.status ?? 'unknown',
+          })
+          if (response.status === 429) throw new Error('The AI usage limit has been reached. Please try again later.')
+          if (response.status === 401 || response.status === 403) {
+            throw new Error('The Gemini API key is invalid or does not have access to this model.')
+          }
+          throw new Error('The AI service could not complete your request. Please try again.')
+        }
+
+        if (!response.body) throw new Error('The AI service returned an empty response.')
+
+        const reader = response.body.getReader()
+        const decoder = new TextDecoder()
+        let buffer = ''
+
+        const processLine = (line: string) => {
+          if (!line.startsWith('data:')) return
+          const data = line.slice(5).trim()
+          if (!data || data === '[DONE]') return
+
+          const chunk = JSON.parse(data) as GeminiStreamChunk
+          if (chunk.promptFeedback?.blockReason) {
+            throw new Error('The request could not be completed. Please rephrase it and try again.')
+          }
+
+          const delta = chunk.candidates?.[0]?.content?.parts?.map((part) => part.text ?? '').join('') ?? ''
+          if (delta) {
+            hasText = true
+            writer.write({ type: 'text-delta', id: textId, delta })
+          }
+        }
+
+        while (true) {
+          const { done, value } = await reader.read()
+          if (done) break
+          buffer += decoder.decode(value, { stream: true })
+          const lines = buffer.split(/\r?\n/)
+          buffer = lines.pop() ?? ''
+          for (const line of lines) processLine(line)
+        }
+
+        buffer += decoder.decode()
+        if (buffer.trim()) processLine(buffer)
+
+        if (!hasText) throw new Error('The AI model returned an empty response. Please try again.')
+        writer.write({ type: 'text-end', id: textId })
+        writer.setOutcome({ status: 'completed' })
+      } catch (error) {
+        if (req.signal.aborted) {
+          writer.write({ type: 'text-end', id: textId })
+          writer.setOutcome({ status: 'aborted' })
+          return
+        }
+
+        const message =
+          error instanceof Error
+            ? error.message
+            : 'The AI service could not complete your request. Please try again.'
+        console.error('[chat] response stream failed', {
+          errorName: error instanceof Error ? error.name : 'UnknownError',
+        })
+        writer.write({ type: 'text-delta', id: textId, delta: message })
+        writer.write({ type: 'text-end', id: textId })
+        writer.setOutcome({ status: 'failed', error })
+      }
+    },
+    onError: () => 'The AI service could not complete your request. Please try again.',
   })
 
-  return createUIMessageStreamResponse({
-    stream: toUIMessageStream({ stream: result.stream }),
-  })
+  return createUIMessageStreamResponse({ stream })
 }
