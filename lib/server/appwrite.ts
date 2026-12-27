@@ -16,7 +16,7 @@ export function appwriteConfig() {
   return { endpoint, projectId }
 }
 
-export async function appwriteRequest<T>(path: string, options: { method?: string; body?: unknown; session?: string } = {}): Promise<T> {
+export async function appwriteRequest<T>(path: string, options: { method?: string; body?: unknown; session?: string; apiKey?: string } = {}): Promise<T> {
   const config = appwriteConfig()
   const response = await fetch(`${config.endpoint}${path}`, {
     method: options.method ?? 'GET',
@@ -24,6 +24,7 @@ export async function appwriteRequest<T>(path: string, options: { method?: strin
     headers: {
       'Content-Type': 'application/json',
       'X-Appwrite-Project': config.projectId,
+      ...(options.apiKey ? { 'X-Appwrite-Key': options.apiKey } : {}),
       ...(options.session ? { 'X-Appwrite-Session': options.session } : {}),
     },
     ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
