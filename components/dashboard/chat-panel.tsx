@@ -35,6 +35,7 @@ export function ChatPanel({
   const [voiceBusy, setVoiceBusy] = useState(false)
   const [speakingMessageId, setSpeakingMessageId] = useState<string | null>(null)
   const [feedback, setFeedback] = useState<Record<string, 'up' | 'down'>>({})
+  const [savingFeedback, setSavingFeedback] = useState<Record<string, boolean>>({})
   const fileInputRef = useRef<HTMLInputElement>(null)
   const recorderRef = useRef<MediaRecorder | null>(null)
   const mediaStreamRef = useRef<MediaStream | null>(null)
@@ -44,6 +45,7 @@ export function ChatPanel({
   const scrollRef = useRef<HTMLDivElement>(null)
   const router = useRouter()
   const busy = status === 'submitted' || status === 'streaming'
+  const wasBusyRef = useRef(false)
 
   useEffect(() => {
     if (!initialConversationId) return
@@ -71,6 +73,68 @@ export function ChatPanel({
       cancelled = true
     }
   }, [initialConversationId, setMessages])
+
+  useEffect(() => {
+    if (!conversationId) {
+      setFeedback({})
+      return
+    }
+    let cancelled = false
+    fetch(`/api/feedback?conversationId=${encodeURIComponent(conversationId)}`, { cache: 'no-store' })
+      .then(async (response) => {
+        if (!response.ok) throw new Error('Saved feedback could not be loaded.')
+        return response.json() as Promise<{ feedback: Record<string, 'up' | 'down'> }>
+      })
+      .then((data) => {
+        if (!cancelled) setFeedback(data.feedback ?? {})
+      })
+      .catch(() => {
+        if (!cancelled) setStorageError('Saved feedback could not be loaded. You can still continue chatting.')
+      })
+    return () => { cancelled = true }
+  }, [conversationId])
+
+  useEffect(() => {
+    if (busy) {
+      wasBusyRef.current = true
+      return
+    }
+    if (!wasBusyRef.current || status !== 'ready' || !conversationId) return
+    wasBusyRef.current = false
+    let cancelled = false
+    fetch(`/api/conversations/${encodeURIComponent(conversationId)}/messages`, { cache: 'no-store' })
+      .then(async (response) => {
+        if (!response.ok) throw new Error('Saved messages could not be refreshed.')
+        return response.json() as Promise<{ messages: Array<{ id: string; role: 'user' | 'assistant'; parts: Array<{ type: 'text'; text: string }>; attachments?: string[] }> }>
+      })
+      .then((data) => {
+        if (!cancelled) setMessages(data.messages)
+      })
+      .catch(() => {
+        if (!cancelled) setStorageError('The response was generated, but the saved message IDs could not be refreshed.')
+      })
+    return () => { cancelled = true }
+  }, [busy, status, conversationId, setMessages])
+
+  async function submitFeedback(messageId: string, rating: 'up' | 'down') {
+    if (!conversationId || savingFeedback[messageId]) return
+    setSavingFeedback((current) => ({ ...current, [messageId]: true }))
+    setStorageError('')
+    try {
+      const response = await fetch('/api/feedback', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ messageId, conversationId, rating }),
+      })
+      const result = await response.json() as { error?: string; saved?: boolean }
+      if (!response.ok || !result.saved) throw new Error(result.error || 'Feedback could not be saved.')
+      setFeedback((current) => ({ ...current, [messageId]: rating }))
+    } catch (cause) {
+      setStorageError(cause instanceof Error ? cause.message : 'Feedback could not be saved.')
+    } finally {
+      setSavingFeedback((current) => ({ ...current, [messageId]: false }))
+    }
+  }
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' })
@@ -267,18 +331,18 @@ export function ChatPanel({
           audioBase64: btoa(binary),
         }),
       })
-      const result = await response.json() as { transcript?: string; response?: string; error?: string }
+      const result = await response.json() as { transcript?: string; response?: string; userMessageId?: string; assistantMessageId?: string; error?: string }
       if (!response.ok || !result.transcript || !result.response) {
         throw new Error(result.error || 'KYLOOT could not process this voice message.')
       }
 
       const userMessage = {
-        id: crypto.randomUUID(),
+        id: result.userMessageId || crypto.randomUUID(),
         role: 'user' as const,
         parts: [{ type: 'text' as const, text: result.transcript }],
       }
       const assistantMessage = {
-        id: crypto.randomUUID(),
+        id: result.assistantMessageId || crypto.randomUUID(),
         role: 'assistant' as const,
         parts: [{ type: 'text' as const, text: result.response }],
       }
@@ -482,10 +546,10 @@ export function ChatPanel({
                         {speakingMessageId === m.id ? <VolumeX className="size-3.5" /> : <Volume2 className="size-3.5" />}
                         {speakingMessageId === m.id ? 'Stop' : 'Read aloud'}
                       </button>
-                      <button type="button" onClick={() => setFeedback((current) => ({ ...current, [m.id]: 'up' }))} className={cn('inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent', feedback[m.id] === 'up' && 'bg-primary/10 text-primary')} aria-label="Helpful response" aria-pressed={feedback[m.id] === 'up'}>
+                      <button type="button" onClick={() => void submitFeedback(m.id, 'up')} className={cn('inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent', feedback[m.id] === 'up' && 'bg-primary/10 text-primary')} aria-label="Helpful response" aria-pressed={feedback[m.id] === 'up'} disabled={Boolean(savingFeedback[m.id])}>
                         <ThumbsUp className="size-3.5" />
                       </button>
-                      <button type="button" onClick={() => setFeedback((current) => ({ ...current, [m.id]: 'down' }))} className={cn('inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent', feedback[m.id] === 'down' && 'bg-primary/10 text-primary')} aria-label="Not helpful response" aria-pressed={feedback[m.id] === 'down'}>
+                      <button type="button" onClick={() => void submitFeedback(m.id, 'down')} className={cn('inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent', feedback[m.id] === 'down' && 'bg-primary/10 text-primary')} aria-label="Not helpful response" aria-pressed={feedback[m.id] === 'down'} disabled={Boolean(savingFeedback[m.id])}>
                         <ThumbsDown className="size-3.5" />
                       </button>
                       {feedback[m.id] && <span className="text-xs text-muted-foreground">Thanks for your feedback</span>}
