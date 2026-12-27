@@ -30,16 +30,24 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    // Appwrite's OAuth callback provides tokenId + secret; createSession expects tokenId.
+    const apiKey = process.env.APPWRITE_API_KEY
+    if (!apiKey) {
+      console.error('[google-oauth] missing_server_api_key')
+      return loginError(request)
+    }
+
+    // Server-side session creation must use an Appwrite API key with sessions.write.
+    // This ensures Appwrite returns the session secret for the secure HTTP-only cookie.
     const session = await appwriteRequest<Session>('/account/sessions/token', {
       method: 'POST',
       body: { tokenId, secret },
+      apiKey,
     })
 
     if (!session?.secret) {
-      // Log response field names only; never log session contents or credentials.
       console.error('[google-oauth] session_token_response_missing_secret', {
-        responseFields: Object.keys(session ?? {}),
+        hasSecretField: Object.prototype.hasOwnProperty.call(session ?? {}, 'secret'),
+        hasNonEmptySecret: Boolean(session?.secret),
       })
       return loginError(request)
     }
@@ -51,7 +59,6 @@ export async function GET(request: NextRequest) {
     response.cookies.delete(STATE_COOKIE)
     return response
   } catch (error) {
-    // Keep diagnostics useful while excluding all request parameters and credentials.
     if (error instanceof AppwriteError) {
       console.error('[google-oauth] appwrite_session_failed', {
         status: error.status,
