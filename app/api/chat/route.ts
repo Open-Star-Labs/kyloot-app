@@ -232,17 +232,6 @@ export async function POST(req: Request) {
     return Response.json({ error: 'A text message is required.' }, { status: 400 })
   }
 
-  if (!isRegeneration) {
-    try {
-      await saveConversationMessage(session, account.$id, body.conversationId, 'user', userText, GEMINI_MODEL_ID, fileIds as string[])
-    } catch {
-      return Response.json(
-        { error: 'Conversation storage is not ready. Check Appwrite table create and row permissions.' },
-        { status: 503 },
-      )
-    }
-  }
-
   const apiKey = process.env.GEMINI_API_KEY
   if (!apiKey) {
     return Response.json({ error: 'Gemini is not configured for this preview.' }, { status: 503 })
@@ -334,7 +323,7 @@ export async function POST(req: Request) {
         while (true) {
           const { done, value } = await reader.read()
           buffer += decoder.decode(value ?? new Uint8Array(), { stream: !done })
-          const lines = buffer.split(/\r?\n/)
+          const lines = buffer.split(/\\r?\\n/)
           buffer = lines.pop() ?? ''
           for (const line of lines) processLine(line)
           if (done) break
@@ -348,6 +337,17 @@ export async function POST(req: Request) {
       if (!fullText.trim()) throw new Error('Gemini returned an empty response.')
 
       try {
+        if (!isRegeneration) {
+          await saveConversationMessage(
+            session,
+            account.$id,
+            body.conversationId as string,
+            'user',
+            userText,
+            GEMINI_MODEL_ID,
+            fileIds as string[],
+          )
+        }
         await saveConversationMessage(
           session,
           account.$id,
@@ -357,7 +357,7 @@ export async function POST(req: Request) {
           GEMINI_MODEL_ID,
         )
       } catch (error) {
-        console.error('[KYLOOT] Assistant message persistence failed', {
+        console.error('[KYLOOT] Conversation message persistence failed', {
           type: error instanceof Error ? error.name : 'unknown_error',
         })
       }
