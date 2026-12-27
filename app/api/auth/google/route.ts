@@ -9,12 +9,14 @@ export async function GET(request: NextRequest) {
     const state = crypto.randomUUID()
     const origin = request.nextUrl.origin
     const success = new URL('/api/auth/google/callback', origin)
+    // Appwrite redirects to this URL after creating the OAuth token.
+    // Carry state in the success URL itself so the callback can validate it.
+    success.searchParams.set('state', state)
     const failure = new URL('/login?error=google', origin)
     const authorizationUrl = new URL(endpoint + '/account/tokens/oauth2/google')
     authorizationUrl.searchParams.set('project', projectId)
     authorizationUrl.searchParams.set('success', success.toString())
     authorizationUrl.searchParams.set('failure', failure.toString())
-    authorizationUrl.searchParams.set('state', state)
 
     const response = NextResponse.redirect(authorizationUrl)
     response.cookies.set(STATE_COOKIE, state, {
