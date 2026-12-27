@@ -147,10 +147,6 @@ export const mockInvoices: Invoice[] = [
 ]
 
 export const mockAccount: Account = {
-  name: 'Lena Okafor',
-  email: 'lena@northwind.studio',
-  company: 'Northwind Studio',
-  role: 'Engineering Lead',
   plan: 'Pro',
   monthlyTokenLimit: 150_000_000,
   cardBrand: 'Visa',

@@ -6,6 +6,7 @@ import { UsageChart } from '@/components/dashboard/usage-chart'
 import { getConversations, getDailyUsage, getModelUsage } from '@/lib/api/services'
 import { formatCompact, formatCurrency, formatDate } from '@/lib/format'
 import { getModel } from '@/lib/models'
+import { requireAccount } from '@/lib/server/account'
 
 function pctChange(curr: number, prev: number) {
   const v = ((curr - prev) / prev) * 100
@@ -13,7 +14,12 @@ function pctChange(curr: number, prev: number) {
 }
 
 export default async function OverviewPage() {
-  const [daily, models, conversations] = await Promise.all([getDailyUsage(), getModelUsage(), getConversations()])
+  const [account, daily, models, conversations] = await Promise.all([
+    requireAccount(),
+    getDailyUsage(),
+    getModelUsage(),
+    getConversations(),
+  ])
   const last = daily.slice(-30)
   const prev = daily.slice(-60, -30)
   const sum = (arr: typeof daily, k: 'requests' | 'tokens' | 'cost') => arr.reduce((a, d) => a + d[k], 0)
@@ -23,8 +29,8 @@ export default async function OverviewPage() {
   return (
     <PageContainer>
       <PageHeader
-        title="Your workspace"
-        description="Your KYLOOT workspace overview."
+        title={account.name ? `Welcome, ${account.name}` : 'Welcome'}
+        description={account.email}
         actions={
           <>
             <Link href="/dashboard/api" className={buttonStyles.secondary}>

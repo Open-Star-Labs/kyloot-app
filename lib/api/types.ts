@@ -39,10 +39,6 @@ export type Invoice = {
 }
 
 export type Account = {
-  name: string
-  email: string
-  company: string
-  role: string
   plan: 'Starter' | 'Pro' | 'Enterprise'
   monthlyTokenLimit: number
   cardBrand: string

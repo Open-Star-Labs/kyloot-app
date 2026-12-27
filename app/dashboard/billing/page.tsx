@@ -4,11 +4,12 @@ import Link from 'next/link'
 import { Badge, buttonStyles, PageContainer, PageHeader, Panel } from '@/components/dashboard/primitives'
 import { getAccount, getInvoices } from '@/lib/api/services'
 import { formatCurrency, formatDate } from '@/lib/format'
+import { requireAccount } from '@/lib/server/account'
 
 export const metadata: Metadata = { title: 'Billing' }
 
 export default async function BillingPage() {
-  const [account, invoices] = await Promise.all([getAccount(), getInvoices()])
+  const [user, account, invoices] = await Promise.all([requireAccount(), getAccount(), getInvoices()])
 
   return (
     <PageContainer>
@@ -57,7 +58,7 @@ export default async function BillingPage() {
             </div>
             <div className="flex flex-col gap-1 text-sm">
               <p className="text-muted-foreground">Billing email</p>
-              <p className="font-medium">{account.email}</p>
+              <p className="font-medium">{user.email}</p>
             </div>
             <button type="button" className={buttonStyles.secondary + ' self-start'}>
               Update payment method

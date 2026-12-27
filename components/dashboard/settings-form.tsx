@@ -1,11 +1,11 @@
 'use client'
 
-import { Check, Monitor, Moon, Sun } from 'lucide-react'
+import { Monitor, Moon, Sun } from 'lucide-react'
 import { useTheme } from 'next-themes'
-import { useEffect, useState, type FormEvent } from 'react'
-import type { Account } from '@/lib/api/types'
+import { useEffect, useState } from 'react'
+import type { CurrentAccount } from '@/lib/server/account'
 import { cn } from '@/lib/utils'
-import { buttonStyles, Panel } from './primitives'
+import { Panel } from './primitives'
 
 const inputClass =
   'h-10 w-full rounded-lg border border-input bg-card px-3 text-base outline-none focus:border-primary focus:ring-4 focus:ring-primary/15 md:text-sm'
@@ -32,50 +32,29 @@ function Toggle({ label, description, defaultOn }: { label: string; description:
   )
 }
 
-export function SettingsForm({ account }: { account: Account }) {
+export function SettingsForm({ account }: { account: CurrentAccount }) {
   const { theme, setTheme } = useTheme()
   const [mounted, setMounted] = useState(false)
-  const [saved, setSaved] = useState(false)
   useEffect(() => setMounted(true), [])
-
-  function onSubmit(e: FormEvent) {
-    e.preventDefault()
-    setSaved(true)
-    setTimeout(() => setSaved(false), 2000)
-  }
 
   return (
     <div className="flex flex-col gap-6">
-      <Panel title="Profile" description="How you appear across the workspace.">
-        <form onSubmit={onSubmit} className="flex flex-col gap-5 p-5 md:p-6">
-          <div className="flex items-center gap-4">
-            <span className="inline-flex size-14 items-center justify-center rounded-full bg-primary font-heading text-lg font-semibold text-primary-foreground">
-              LO
-            </span>
-            <button type="button" className={buttonStyles.secondary}>Change avatar</button>
-          </div>
+      <Panel title="Profile" description="The account you are signed in with.">
+        <div className="flex flex-col gap-5 p-5 md:p-6">
+          <span className="inline-flex size-14 items-center justify-center rounded-full bg-primary font-heading text-lg font-semibold text-primary-foreground">
+            {account.initials}
+          </span>
           <div className="grid gap-4 md:grid-cols-2">
-            {[
-              { name: 'name', label: 'Full name', value: account.name, auto: 'name' },
-              { name: 'email', label: 'Email', value: account.email, auto: 'email', type: 'email' },
-              { name: 'company', label: 'Company', value: account.company, auto: 'organization' },
-              { name: 'role', label: 'Role', value: account.role, auto: 'organization-title' },
-            ].map((f) => (
-              <label key={f.name} className="flex flex-col gap-1.5 text-sm">
-                <span className="font-medium">{f.label}</span>
-                <input name={f.name} type={f.type ?? 'text'} defaultValue={f.value} autoComplete={f.auto} className={inputClass} />
-              </label>
-            ))}
+            <label className="flex flex-col gap-1.5 text-sm">
+              <span className="font-medium">Full name</span>
+              <input dir="auto" value={account.name} placeholder="Not set" readOnly className={inputClass} />
+            </label>
+            <label className="flex flex-col gap-1.5 text-sm">
+              <span className="font-medium">Email</span>
+              <input type="email" value={account.email} readOnly className={inputClass} />
+            </label>
           </div>
-          <div className="flex items-center justify-end gap-3">
-            {saved && (
-              <span role="status" className="inline-flex items-center gap-1.5 text-sm text-primary">
-                <Check className="size-4" aria-hidden="true" /> Saved
-              </span>
-            )}
-            <button type="submit" className={buttonStyles.primary}>Save changes</button>
-          </div>
-        </form>
+        </div>
       </Panel>
 
       <Panel title="Appearance">

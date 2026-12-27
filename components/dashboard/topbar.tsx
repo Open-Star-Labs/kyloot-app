@@ -7,10 +7,11 @@ import { useEffect, useState } from 'react'
 import { Logo } from '@/components/logo'
 import { ThemeToggle } from '@/components/theme-toggle'
 import { isApiConfigured } from '@/lib/api/client'
+import type { CurrentAccount } from '@/lib/server/account'
 import { ALL_NAV_ITEMS } from './nav-items'
 import { isActivePath, SidebarNav } from './sidebar'
 
-export function Topbar() {
+export function Topbar({ account }: { account: CurrentAccount }) {
   const pathname = usePathname()
   const [open, setOpen] = useState(false)
   const current = [...ALL_NAV_ITEMS].reverse().find((i) => isActivePath(pathname, i.href))
@@ -35,10 +36,6 @@ export function Topbar() {
         </button>
 
         <div className="flex min-w-0 items-center gap-2 text-sm">
-          <span className="hidden text-muted-foreground sm:inline">Northwind Studio</span>
-          <span className="hidden text-muted-foreground sm:inline" aria-hidden="true">
-            /
-          </span>
           <span className="truncate font-medium">{current?.label ?? 'Overview'}</span>
         </div>
 
@@ -72,10 +69,16 @@ export function Topbar() {
           <ThemeToggle />
           <Link
             href="/dashboard/settings"
-            className="inline-flex size-9 items-center justify-center rounded-full bg-primary font-heading text-xs font-semibold text-primary-foreground"
-            aria-label="Account settings"
+            className="flex min-w-0 items-center gap-2"
+            aria-label={`Account settings for ${account.displayName}`}
           >
-            LO
+            <span className="hidden max-w-48 min-w-0 flex-col items-end leading-tight xl:flex">
+              <span dir="auto" className="max-w-full truncate text-sm font-medium">{account.displayName}</span>
+              {account.name && <span className="max-w-full truncate text-xs text-muted-foreground">{account.email}</span>}
+            </span>
+            <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-primary font-heading text-xs font-semibold text-primary-foreground">
+              {account.initials}
+            </span>
           </Link>
         </div>
       </header>
