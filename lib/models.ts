@@ -14,6 +14,8 @@ export type ModelInfo = {
   capabilities: string[]
 }
 
+export const GEMINI_MODEL_ID = 'google/gemini-3.5-flash-lite'
+
 export const MODELS: ModelInfo[] = [
   {
     id: 'anthropic/claude-sonnet-5.5',
@@ -42,11 +44,11 @@ export const MODELS: ModelInfo[] = [
     capabilities: ['Tools', 'Vision', 'Reasoning'],
   },
   {
-    id: 'google/gemini-3.5-flash',
-    name: 'Gemini 3.5 Flash',
+    id: GEMINI_MODEL_ID,
+    name: 'Gemini 3.5 Flash Lite',
     provider: 'Google',
     tier: 'Fast',
-    description: 'Low-latency multimodal intelligence built for high-volume production traffic.',
+    description: 'Google Gemini 3.5 Flash Lite connected directly for the KYLOOT experimental preview.',
     context: '1M',
     speed: 5,
     intelligence: 4,
@@ -95,7 +97,7 @@ export const MODELS: ModelInfo[] = [
   },
 ]
 
-export const DEFAULT_MODEL_ID = MODELS[0].id
+export const DEFAULT_MODEL_ID = GEMINI_MODEL_ID
 
 export const MODEL_IDS = MODELS.map((m) => m.id)
 

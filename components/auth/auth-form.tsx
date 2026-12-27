@@ -26,20 +26,23 @@ export function AuthForm({ mode }: { mode: Mode }) {
   const [showPassword, setShowPassword] = useState(false)
   const [pending, setPending] = useState(false)
   const [errors, setErrors] = useState<Errors>({})
-  const [notice, setNotice] = useState('')
   const isSignup = mode === 'signup'
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
-    if (params.get('error') === 'github') {
+    const provider = params.get('error')
+    if (provider === 'github' || provider === 'google') {
       const reason = params.get('reason')
+      const providerName = provider === 'google' ? 'Google' : 'GitHub'
       const message = reason === 'state_mismatch'
         ? 'Your sign-in session expired or could not be verified. Please try again.'
         : reason === 'missing_parameters'
-          ? 'GitHub returned an incomplete sign-in response. Please try again.'
+          ? `${providerName} returned an incomplete sign-in response. Please try again.`
           : reason === 'session_creation_failed'
-            ? 'GitHub authorized KYLOOT, but Appwrite could not finish creating your session. Please try again.'
-            : 'GitHub sign-in could not be completed. Please try again or use email and password.'
+            ? `${providerName} authorized KYLOOT, but Appwrite could not finish creating your session. Please try again.`
+            : reason === 'provider_not_configured'
+              ? `${providerName} sign-in is not configured in Appwrite yet. The project owner must add OAuth credentials and enable the provider.`
+              : `${providerName} sign-in could not be completed. Please try again or use email and password.`
       setErrors({ form: message })
     }
   }, [])
@@ -54,17 +57,13 @@ export function AuthForm({ mode }: { mode: Mode }) {
     }
     const nextErrors = validate(mode, data)
     setErrors(nextErrors)
-    setNotice('')
     if (Object.keys(nextErrors).length) return
 
     setPending(true)
     try {
       if (isSignup) {
         const result = await signUp(data)
-        setNotice(result.verificationSent
-          ? 'Your account is ready. Check your email for the verification link.'
-          : 'Your account is ready. Email verification could not be sent yet; you can request it again after signing in.')
-        router.push('/dashboard')
+        router.push(`/dashboard?welcome=1&verification=${result.verificationSent ? 'sent' : 'unavailable'}`)
         router.refresh()
       } else {
         await signIn({ email: data.email, password: data.password })
@@ -85,6 +84,14 @@ export function AuthForm({ mode }: { mode: Mode }) {
 
   return (
     <form onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
+      <button
+        type="button"
+        onClick={() => window.location.assign('/api/auth/google')}
+        className="inline-flex h-12 w-full items-center justify-center gap-3 rounded-xl border border-input bg-card font-medium transition-colors hover:bg-accent"
+      >
+        <svg className="size-5" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5Z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.25 5.48-4.73 7.18l7.7 5.98c4.5-4.16 7.07-10.29 7.07-17.63Z"/><path fill="#FBBC05" d="M10.53 28.59A14.4 14.4 0 0 1 9.75 24c0-1.59.27-3.13.76-4.59l-7.98-6.19A23.9 23.9 0 0 0 0 24c0 3.87.93 7.52 2.56 10.78l7.97-6.19Z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.91-5.82l-7.7-5.98c-2.13 1.43-4.86 2.28-8.21 2.28-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48Z"/></svg>
+        Continue with Google
+      </button>
       <button
         type="button"
         onClick={() => window.location.assign('/api/auth/github')}
@@ -125,7 +132,6 @@ export function AuthForm({ mode }: { mode: Mode }) {
       </div>
 
       {errors.form && <div role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm leading-relaxed">{errors.form}</div>}
-      {notice && <div role="status" className="rounded-xl border border-border bg-muted/40 px-4 py-3 text-sm leading-relaxed">{notice}</div>}
 
       <button type="submit" disabled={pending} className="group mt-1 inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-primary font-medium text-primary-foreground shadow-lg shadow-primary/25 transition-all hover:brightness-110 disabled:opacity-70">
         {pending ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
