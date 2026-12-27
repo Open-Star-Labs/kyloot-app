@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { appwriteRequest, setSessionCookie } from '@/lib/server/appwrite'
+import { AppwriteError, appwriteRequest, setSessionCookie } from '@/lib/server/appwrite'
 
 const STATE_COOKIE = 'kyloot_google_oauth_state'
 type Session = { secret: string }
@@ -18,6 +18,14 @@ export async function GET(request: NextRequest) {
   const secret = searchParams.get('secret')
 
   if (!expectedState || !returnedState || expectedState !== returnedState || !userId || !secret) {
+    // Log only presence/match flags. Never log OAuth state, user ID, or token secret.
+    console.error('[google-oauth] callback_validation_failed', {
+      hasExpectedState: Boolean(expectedState),
+      hasReturnedState: Boolean(returnedState),
+      stateMatches: Boolean(expectedState && returnedState && expectedState === returnedState),
+      hasUserId: Boolean(userId),
+      hasSecret: Boolean(secret),
+    })
     return loginError(request)
   }
 
@@ -26,13 +34,28 @@ export async function GET(request: NextRequest) {
       method: 'POST',
       body: { userId, secret },
     })
+    if (!session?.secret) {
+      console.error('[google-oauth] session_token_response_missing_secret')
+      return loginError(request)
+    }
     await appwriteRequest('/account', { session: session.secret })
 
     const response = NextResponse.redirect(new URL('/dashboard', request.url))
     setSessionCookie(response, session.secret)
     response.cookies.delete(STATE_COOKIE)
     return response
-  } catch {
+  } catch (error) {
+    // Keep diagnostics useful while excluding all request parameters and credentials.
+    if (error instanceof AppwriteError) {
+      console.error('[google-oauth] appwrite_session_failed', {
+        status: error.status,
+        type: error.type ?? 'unknown',
+      })
+    } else {
+      console.error('[google-oauth] callback_unexpected_failure', {
+        errorName: error instanceof Error ? error.name : 'UnknownError',
+      })
+    }
     return loginError(request)
   }
 }
