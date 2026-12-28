@@ -15,7 +15,7 @@ function pctChange(curr: number, prev: number) {
 }
 
 export default async function OverviewPage() {
-  const account = await requireAccount()
+  await requireAccount()
   const [daily, models, conversations] = isApiConfigured
     ? await Promise.all([getDailyUsage(), getModelUsage(), getConversations()])
     : [[], [], []]
