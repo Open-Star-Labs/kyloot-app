@@ -15,14 +15,22 @@ const SUGGESTIONS = [
 
 const DEFAULT_MODEL = 'google/gemini-3.5-flash-lite'
 const FLASH_MODEL = 'google/gemini-3.8-flash'
+const DEEPSEEK_MODEL = 'deepseek/deepseek-flash'
 
 export function ChatPanel({ initialModel }: { initialModel?: string }) {
-  const [model] = useState(initialModel === FLASH_MODEL ? FLASH_MODEL : DEFAULT_MODEL)
+  const [model, setModel] = useState(
+    initialModel === FLASH_MODEL || initialModel === DEEPSEEK_MODEL ? initialModel : DEFAULT_MODEL,
+  )
   const [input, setInput] = useState('')
   const { messages, sendMessage, status, stop, error, regenerate, setMessages } = useChat()
   const scrollRef = useRef<HTMLDivElement>(null)
   const busy = status === 'submitted' || status === 'streaming'
-  const modelName = model === FLASH_MODEL ? 'Gemini 3.8 Flash' : 'Gemini 3.5 Flash-Lite'
+  const modelName =
+    model === FLASH_MODEL
+      ? 'Gemini 3.8 Flash'
+      : model === DEEPSEEK_MODEL
+        ? 'DeepSeek Flash'
+        : 'Gemini 3.5 Flash-Lite'
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' })
@@ -47,7 +55,21 @@ export function ChatPanel({ initialModel }: { initialModel?: string }) {
       <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3 md:px-8">
         <div className="inline-flex items-center gap-2 rounded-lg border border-input bg-card px-3 py-2 text-sm font-medium">
           <Sparkles className="size-4 text-primary" aria-hidden="true" />
-          <span>{modelName}</span>
+          <label htmlFor="chat-model" className="sr-only">
+            Choose AI model
+          </label>
+          <select
+            id="chat-model"
+            value={model}
+            onChange={(event) => setModel(event.target.value)}
+            disabled={busy}
+            className="max-w-[220px] cursor-pointer bg-transparent outline-none disabled:cursor-not-allowed"
+            aria-label="Choose AI model"
+          >
+            <option value={DEFAULT_MODEL}>Gemini 3.5 Flash-Lite</option>
+            <option value={FLASH_MODEL}>Gemini 3.8 Flash</option>
+            <option value={DEEPSEEK_MODEL}>DeepSeek Flash</option>
+          </select>
         </div>
         {messages.length > 0 && (
           <button
@@ -112,7 +134,7 @@ export function ChatPanel({ initialModel }: { initialModel?: string }) {
                     <span
                       key={index}
                       className="size-1.5 animate-bounce rounded-full bg-primary"
-                      style={{ animationDelay: `${index * 120}ms` }}
+                      style={{ animationDelay: index * 120 + 'ms' }}
                     />
                   ))}
                 </span>
