@@ -157,10 +157,31 @@ export async function POST(req: Request) {
             )
 
         if (!response.ok) {
+          const providerErrorBody = await response.text()
+          let providerErrorMessage = ''
+          try {
+            const parsed = JSON.parse(providerErrorBody) as {
+              error?: { message?: unknown }
+              message?: unknown
+            }
+            const candidate = parsed.error?.message ?? parsed.message
+            if (typeof candidate === 'string') providerErrorMessage = candidate.slice(0, 400)
+          } catch {
+            providerErrorMessage = providerErrorBody.slice(0, 400)
+          }
+
           console.error('[chat] provider request failed', {
             provider: isDeepSeek ? 'DeepSeek' : 'Gemini',
             status: response.status,
+            message: providerErrorMessage || 'No provider error message',
           })
+          if (response.status === 400 && isDeepSeek) {
+            throw new Error(
+              providerErrorMessage
+                ? 'DeepSeek rejected the request: ' + providerErrorMessage
+                : 'DeepSeek rejected the request (400). Check the model and request format.',
+            )
+          }
           if (response.status === 429) {
             throw new Error('The AI usage limit has been reached. Please try again later.')
           }
