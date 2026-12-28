@@ -189,7 +189,11 @@ export async function POST(req: Request) {
             throw new Error('The selected AI provider API key is invalid or does not have access to this model.')
           }
           if (response.status === 402) {
-            throw new Error('The selected AI provider requires an available balance or valid billing setup.')
+            throw new Error(
+              isDeepSeek
+                ? 'DeepSeek API has no available balance for this request. Choose Gemini in the model menu to continue; no payment is required to use the configured Gemini provider.'
+                : 'The selected AI provider requires an available balance or valid billing setup.',
+            )
           }
           throw new Error('The AI service could not complete your request. Please try again.')
         }
