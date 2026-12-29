@@ -95,5 +95,6 @@ export function getReadyChatModel(
   modelId: string | undefined | null,
 ): (ChatModel & { apiModel: string }) | undefined {
   const model = getChatModel(modelId)
-  return model?.status === 'available' && model.apiModel ? model : undefined
+  if (!model || model.status !== 'available' || !model.apiModel) return undefined
+  return { ...model, apiModel: model.apiModel }
 }
