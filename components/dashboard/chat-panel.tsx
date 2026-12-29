@@ -290,7 +290,7 @@ export function ChatPanel({ initialModel, initialConversationId }: { initialMode
     }
     window.speechSynthesis.cancel()
     const utterance = new SpeechSynthesisUtterance(text)
-    utterance.lang = navigator.language || 'en-US'
+    utterance.lang = /[\\u0600-\\u06FF]/.test(text) ? 'fa-IR' : (navigator.language || 'en-US')
     utterance.onstart = () => setSpeakingId(id)
     utterance.onend = () => setSpeakingId(null)
     utterance.onerror = () => setSpeakingId(null)
