@@ -7,6 +7,8 @@ import {
 } from 'ai'
 import { appwriteRequest, SESSION_COOKIE } from '@/lib/server/appwrite'
 import { DEFAULT_CHAT_MODEL_ID, getReadyChatModel } from '@/lib/ai/provider-registry'
+import { consumeChatQuota } from '@/lib/server/rate-limit'
+import { loadActiveMemoryContext } from '@/lib/server/memory-store'
 
 export const maxDuration = 60
 
@@ -52,13 +54,14 @@ function buildRequest(
   model: string,
   apiKey: string,
   messages: ProviderMessage[],
+  systemPrompt: string,
 ): { url: string; headers: Record<string, string>; body: unknown } {
   if (provider === 'google') {
     return {
       url: `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse`,
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
       body: {
-        systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+        systemInstruction: { parts: [{ text: systemPrompt }] },
         contents: messages.map((message) => ({
           role: message.role === 'assistant' ? 'model' : 'user',
           parts: [{ text: message.text }],
@@ -85,7 +88,7 @@ function buildRequest(
       // Reasoning models spend part of this budget before the visible answer.
       max_tokens: 4096,
       messages: [
-        { role: 'system', content: SYSTEM_PROMPT },
+        { role: 'system', content: systemPrompt },
         ...messages.map((message) => ({ role: message.role, content: message.text })),
       ],
     },
@@ -121,8 +124,10 @@ export async function POST(req: Request) {
     return Response.json({ error: 'Your session has expired. Please sign in again.' }, { status: 401 })
   }
 
+  let account: { $id: string }
   try {
-    await appwriteRequest('/account', { session })
+    account = await appwriteRequest<{ $id: string }>('/account', { session })
+    if (!account?.$id) throw new Error('ACCOUNT_ID_MISSING')
   } catch {
     return Response.json({ error: 'Your session is invalid. Please sign in again.' }, { status: 401 })
   }
@@ -199,6 +204,35 @@ export async function POST(req: Request) {
     return Response.json({ error: 'The conversation is empty or too large. Please start a new chat.' }, { status: 400 })
   }
 
+  let quota
+  try {
+    quota = await consumeChatQuota(account.$id)
+  } catch {
+    return Response.json({ error: 'Free usage protection is temporarily unavailable. Please try again shortly.' }, { status: 503 })
+  }
+  if (!quota.allowed) {
+    const waitSeconds = Math.max(1, quota.retryAfter)
+    return Response.json(
+      {
+        error: quota.dayUsed > quota.perDay
+          ? 'Your daily free quota is used up. Please wait until the daily reset.'
+          : 'You are sending messages too quickly. Please wait before trying again.',
+        quota: { dailyUsed: quota.dayUsed, dailyLimit: quota.perDay, minuteUsed: quota.minuteUsed, minuteLimit: quota.perMinute, resetsAt: quota.resetsAt },
+      },
+      { status: 429, headers: { 'Retry-After': String(waitSeconds), 'X-KYLOOT-Quota-Reset': quota.resetsAt } },
+    )
+  }
+
+  let memoryContext: string[] = []
+  try {
+    memoryContext = await loadActiveMemoryContext(session, account.$id)
+  } catch (error) {
+    console.warn('[chat] saved memory unavailable; continuing without memory')
+  }
+  const systemPrompt = memoryContext.length
+    ? `${SYSTEM_PROMPT}\n\nUser-approved saved memories (use only when relevant; do not infer additional personal facts):\n- ${memoryContext.join('\n- ')}`
+    : SYSTEM_PROMPT
+
   const stream = createUIMessageStream({
     execute: async ({ writer }) => {
       const messageId = generateId()
@@ -209,7 +243,7 @@ export async function POST(req: Request) {
       writer.write({ type: 'text-start', id: textId })
 
       try {
-        const request = buildRequest(providerId, providerModel, apiKey, contents)
+        const request = buildRequest(providerId, providerModel, apiKey, contents, systemPrompt)
         const response = await fetch(request.url, {
           method: 'POST',
           cache: 'no-store',
