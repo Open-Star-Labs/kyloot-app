@@ -54,6 +54,10 @@ export function ChatPanel({ initialModel, initialConversationId }: { initialMode
   const { messages, sendMessage, status, stop, error, regenerate, setMessages } = useChat()
   const scrollRef = useRef<HTMLDivElement>(null)
   const recognitionRef = useRef<RecognitionLike | null>(null)
+  const recorderRef = useRef<MediaRecorder | null>(null)
+  const mediaStreamRef = useRef<MediaStream | null>(null)
+  const audioChunksRef = useRef<Blob[]>([])
+  const submitRef = useRef<(text: string) => void>(() => undefined)
   const wasBusyRef = useRef(false)
   const voiceModeRef = useRef(false)
   const busy = status === 'submitted' || status === 'streaming'
@@ -71,6 +75,11 @@ export function ChatPanel({ initialModel, initialConversationId }: { initialMode
         if (cancelled) return
         setModel(getReadyChatModel(data.conversation.modelId) ? data.conversation.modelId : DEFAULT_CHAT_MODEL_ID)
         setMessages(data.conversation.messages.map((item) => ({ id: item.id, role: item.role, parts: [{ type: 'text' as const, text: item.content }] })))
+        fetch(`/api/feedback?conversationId=${encodeURIComponent(initialConversationId)}`, { cache: 'no-store' }).then(async (feedbackResponse) => {
+          if (!feedbackResponse.ok || cancelled) return
+          const feedbackData = await feedbackResponse.json() as { feedback?: Record<string, 'up' | 'down'> }
+          if (!cancelled) setFeedback(feedbackData.feedback ?? {})
+        }).catch(() => undefined)
       })
       .catch(() => { if (!cancelled) setHistoryLoading(false) })
       .finally(() => { if (!cancelled) setHistoryLoading(false) })
@@ -96,47 +105,89 @@ export function ChatPanel({ initialModel, initialConversationId }: { initialMode
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' })
   }, [messages])
 
-  const startListening = useCallback(() => {
+  const startListening = useCallback(async () => {
     if (typeof window === 'undefined') return
     const speechWindow = window as SpeechWindow
     const Recognition = speechWindow.SpeechRecognition ?? speechWindow.webkitSpeechRecognition
-    if (!Recognition) {
-      setVoiceNotice('Speech recognition is not supported in this browser. Try Chrome or Edge, or type your message.')
-      return
-    }
-    try {
-      recognitionRef.current?.stop()
-      const recognition = new Recognition()
-      recognition.lang = navigator.language || 'en-US'
-      recognition.continuous = false
-      recognition.interimResults = true
-      recognition.onresult = (event) => {
-        let transcript = ''
-        for (let index = event.resultIndex; index < event.results.length; index += 1) {
-          if (event.results[index].isFinal) transcript += event.results[index][0].transcript
+    if (Recognition) {
+      try {
+        recognitionRef.current?.stop()
+        const recognition = new Recognition()
+        recognition.lang = navigator.language || 'en-US'
+        recognition.continuous = false
+        recognition.interimResults = true
+        recognition.onresult = (event) => {
+          let transcript = ''
+          for (let index = event.resultIndex; index < event.results.length; index += 1) {
+            if (event.results[index].isFinal) transcript += event.results[index][0].transcript
+          }
+          if (transcript.trim()) {
+            setInput(transcript.trim())
+            if (voiceModeRef.current) submitRef.current(transcript.trim())
+          }
         }
-        if (transcript.trim()) {
-          setInput(transcript.trim())
-          if (voiceModeRef.current) submit(transcript.trim())
+        recognition.onend = () => setListening(false)
+        recognition.onerror = () => {
+          setListening(false)
+          setVoiceNotice('Microphone recognition stopped. Check microphone permission and try again.')
         }
-      }
-      recognition.onend = () => setListening(false)
-      recognition.onerror = () => {
+        recognitionRef.current = recognition
+        recognition.start()
+        setListening(true)
+        setVoiceNotice('')
+        return
+      } catch {
         setListening(false)
-        setVoiceNotice('Microphone recognition stopped. Check microphone permission and try again.')
       }
-      recognitionRef.current = recognition
-      recognition.start()
+    }
+
+    try {
+      if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+        setVoiceNotice('Microphone recording is not supported here. You can still type or use read-aloud.')
+        return
+      }
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      mediaStreamRef.current = stream
+      audioChunksRef.current = []
+      const mimeType = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find((type) => MediaRecorder.isTypeSupported(type))
+      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream)
+      recorderRef.current = recorder
+      recorder.ondataavailable = (event) => {
+        if (event.data.size > 0) audioChunksRef.current.push(event.data)
+      }
+      recorder.onstop = async () => {
+        setListening(false)
+        stream.getTracks().forEach((track) => track.stop())
+        mediaStreamRef.current = null
+        const blob = new Blob(audioChunksRef.current, { type: recorder.mimeType || 'audio/webm' })
+        audioChunksRef.current = []
+        if (!blob.size) return
+        const form = new FormData()
+        form.append('audio', blob, recorder.mimeType.includes('mp4') ? 'kyloot-voice.mp4' : 'kyloot-voice.webm')
+        try {
+          const response = await fetch('/api/speech/transcribe', { method: 'POST', body: form })
+          const data = await response.json() as { text?: string; error?: string }
+          if (!response.ok || !data.text) throw new Error(data.error || 'Speech recognition failed.')
+          setInput(data.text)
+          setVoiceNotice('')
+          if (voiceModeRef.current) submitRef.current(data.text)
+        } catch (error) {
+          setVoiceNotice(error instanceof Error ? error.message : 'Speech recognition is unavailable.')
+        }
+      }
+      recorder.start()
       setListening(true)
-      setVoiceNotice('')
+      setVoiceNotice('Listening… press the microphone button again when you finish speaking.')
     } catch {
       setListening(false)
-      setVoiceNotice('Could not start the microphone. Check browser permission and try again.')
+      setVoiceNotice('Microphone permission was denied or the microphone is unavailable.')
     }
   }, [])
 
   useEffect(() => () => {
     recognitionRef.current?.stop()
+    if (recorderRef.current?.state === 'recording') recorderRef.current.stop()
+    mediaStreamRef.current?.getTracks().forEach((track) => track.stop())
     if (typeof window !== 'undefined') window.speechSynthesis?.cancel()
   }, [])
 
@@ -181,6 +232,8 @@ export function ChatPanel({ initialModel, initialConversationId }: { initialMode
       setInput('')
     })()
   }
+
+  submitRef.current = submit
 
   async function saveEdit(index: number, messageId: string) {
     const value = editDraft.trim()
@@ -256,6 +309,7 @@ export function ChatPanel({ initialModel, initialConversationId }: { initialMode
       voiceModeRef.current = false
       setVoiceMode(false)
       recognitionRef.current?.stop()
+      if (recorderRef.current?.state === 'recording') recorderRef.current.stop()
       if ('speechSynthesis' in window) window.speechSynthesis.cancel()
       setListening(false)
       setSpeakingId(null)
@@ -326,7 +380,7 @@ export function ChatPanel({ initialModel, initialConversationId }: { initialMode
         <form onSubmit={(event) => { event.preventDefault(); submit(input) }} className="mx-auto flex max-w-3xl items-end gap-2 rounded-2xl border border-input bg-card p-2 shadow-sm transition-shadow focus-within:border-primary focus-within:ring-4 focus-within:ring-primary/15">
           <label htmlFor="chat-input" className="sr-only">Message</label>
           <textarea id="chat-input" value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={onKeyDown} rows={1} placeholder="Message KYLOOT…" className="max-h-40 min-h-10 flex-1 resize-none bg-transparent px-3 py-2 text-base outline-none placeholder:text-muted-foreground md:text-sm" />
-          <button type="button" onClick={() => listening ? recognitionRef.current?.stop() : startListening()} disabled={busy} aria-label={listening ? 'Stop dictation' : 'Speak to text'} title={listening ? 'Stop microphone' : 'Speech to text'} className={cn('inline-flex size-10 shrink-0 items-center justify-center rounded-xl transition-colors disabled:opacity-40', listening ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent')}><Mic className="size-4" /></button>
+          <button type="button" onClick={() => listening ? (recognitionRef.current?.stop(), recorderRef.current?.state === 'recording' && recorderRef.current.stop()) : void startListening()} disabled={busy} aria-label={listening ? 'Stop dictation' : 'Speak to text'} title={listening ? 'Stop microphone' : 'Speech to text'} className={cn('inline-flex size-10 shrink-0 items-center justify-center rounded-xl transition-colors disabled:opacity-40', listening ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent')}><Mic className="size-4" /></button>
           {busy ? <button type="button" onClick={() => stop()} className="inline-flex size-10 items-center justify-center rounded-xl bg-inverse text-inverse-foreground" aria-label="Stop generating"><Square className="size-3.5 fill-current" /></button> : <button type="submit" disabled={!input.trim()} className="inline-flex size-10 items-center justify-center rounded-xl bg-primary text-primary-foreground transition-all hover:brightness-110 disabled:opacity-40" aria-label="Send message"><ArrowUp className="size-4" /></button>}
         </form>
         <p className="mt-2 text-center text-xs text-muted-foreground">Responses are generated by AI and may be inaccurate. Voice recognition availability depends on your browser.</p>
