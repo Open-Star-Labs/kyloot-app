@@ -5,5 +5,5 @@ import { PageContainer, PageHeader } from '@/components/dashboard/primitives'
 export const metadata: Metadata = { title: 'AI Providers' }
 
 export default function ProvidersPage() {
-  return <PageContainer className="max-w-5xl"><PageHeader title="AI Providers" description="Bring your own API keys and manage connected AI services." /><ProviderConnections /></PageContainer>
+  return <PageContainer className="max-w-5xl"><PageHeader title="API Connections" description="Add, verify and manage provider API keys for your KYLOOT workspace." /><ProviderConnections /></PageContainer>
 }
