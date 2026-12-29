@@ -74,7 +74,7 @@ export function ProviderConnections() {
 
   return (
     <div className="flex flex-col gap-6">
-      <Panel title="Connected AI providers" description="Connect your own provider accounts. KYLOOT verifies each key before saving it.">
+      <Panel title="Connected AI providers" description="Add an API key for a provider you are authorized to use. KYLOOT verifies each key before saving it.">
         <div className="divide-y divide-border">
           {loading ? <p className="p-5 text-sm text-muted-foreground">Loading providers…</p> :
             PROVIDERS.map((provider) => {
@@ -97,7 +97,7 @@ export function ProviderConnections() {
             })}
         </div>
       </Panel>
-      <Panel title="Connect your provider" description="Your API key is encrypted on the server and is never sent back to your browser. Provider charges and limits are controlled by your provider account.">
+      <Panel title="Add API Key" description="Your API key is encrypted on the server and is never sent back to your browser. Provider charges and limits are controlled by your provider account.">
         <form onSubmit={connect} className="flex flex-col gap-4 p-5 md:p-6">
           <label className="flex flex-col gap-2 text-sm font-medium">AI provider
             <select value={providerId} onChange={(event) => setProviderId(event.target.value as ProviderId)} className="h-11 rounded-xl border border-input bg-background px-3 font-normal outline-none focus:border-primary">
@@ -108,12 +108,12 @@ export function ProviderConnections() {
             <input value={accountId} onChange={(event) => setAccountId(event.target.value)} placeholder="32-character account ID" maxLength={32} className="h-11 rounded-xl border border-input bg-background px-3 font-normal outline-none focus:border-primary" />
           </label>}
           <label className="flex flex-col gap-2 text-sm font-medium">API Key
-            <input type="password" autoComplete="off" value={apiKey} onChange={(event) => setApiKey(event.target.value)} placeholder="Paste your provider API key" maxLength={2048} className="h-11 rounded-xl border border-input bg-background px-3 font-normal outline-none focus:border-primary" />
+            <input type="password" autoComplete="off" value={apiKey} onChange={(event) => setApiKey(event.target.value)} placeholder="Enter your provider API key" maxLength={2048} className="h-11 rounded-xl border border-input bg-background px-3 font-normal outline-none focus:border-primary" />
           </label>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="flex items-center gap-2 text-xs text-muted-foreground"><KeyRound className="size-4" /> Only the masked key is displayed after saving.</p>
             <button type="submit" disabled={!apiKey.trim() || (providerId === 'cloudflare' && accountId.trim().length !== 32) || saving} className={buttonStyles.primary}>
-              {saving ? <Loader2 className="size-4 animate-spin" /> : <Link2 className="size-4" />} Verify & connect
+              {saving ? <Loader2 className="size-4 animate-spin" /> : <Link2 className="size-4" />} Verify & add API
             </button>
           </div>
         </form>
