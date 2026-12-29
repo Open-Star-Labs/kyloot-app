@@ -35,7 +35,15 @@ async function validateProviderKey(providerId: ProviderId, apiKey: string, accou
 export async function GET() {
   try {
     const { userId } = await getMemoryAccount()
-    return NextResponse.json({ providers: await listProviderConnections(userId) })
+    return NextResponse.json({
+      providers: await listProviderConnections(userId),
+      systemProviders: {
+        google: Boolean(process.env.GEMINI_API_KEY),
+        groq: Boolean(process.env.GROQ_API_KEY),
+        openrouter: Boolean(process.env.OPENROUTER_API_KEY),
+        cloudflare: Boolean(process.env.CLOUDFLARE_API_TOKEN && process.env.CLOUDFLARE_ACCOUNT_ID),
+      },
+    })
   } catch (error) {
     const status = error instanceof Error && error.message === 'AUTH_REQUIRED' ? 401 : 503
     return NextResponse.json({ error: status === 401 ? 'Authentication required.' : 'Provider connections are unavailable.' }, { status })
