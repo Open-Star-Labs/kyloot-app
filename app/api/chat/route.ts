@@ -116,6 +116,13 @@ function readDelta(provider: ProviderId, data: string): { text: string; inputTok
 
   const chunk = JSON.parse(data) as OpenAIStreamChunk
   if (chunk.error) {
+    const providerError = `${chunk.error.code ?? ''} ${chunk.error.message ?? ''}`.toLowerCase()
+    if (/insufficient_quota|quota_exceeded|resource_exhausted|credits exhausted|billing limit/.test(providerError)) {
+      throw new Error('PROVIDER_QUOTA_EXHAUSTED')
+    }
+    if (/invalid_api_key|authentication_error|unauthorized/.test(providerError)) {
+      throw new Error('PROVIDER_INVALID_KEY')
+    }
     throw new Error('The AI service could not complete your request. Please try again.')
   }
   return {
@@ -360,10 +367,23 @@ export async function POST(req: Request) {
           return
         }
 
-        const message =
-          error instanceof Error
-            ? error.message
-            : 'The AI service could not complete your request. Please try again.'
+        const providerFailure = error instanceof Error ? error.message : ''
+        if (personalConnection && (providerFailure === 'PROVIDER_QUOTA_EXHAUSTED' || providerFailure === 'PROVIDER_INVALID_KEY')) {
+          try {
+            await disableProviderConnection(
+              account.$id,
+              providerId as PersonalProviderId,
+              providerFailure === 'PROVIDER_QUOTA_EXHAUSTED' ? 'quota_exhausted' : 'invalid_key',
+            )
+          } catch {
+            console.warn('[chat] could not update provider connection status')
+          }
+        }
+        const message = providerFailure === 'PROVIDER_QUOTA_EXHAUSTED'
+          ? `${provider.label} quota is exhausted. This connection is now disabled; replace the key or wait for the provider quota to reset.`
+          : providerFailure === 'PROVIDER_INVALID_KEY'
+            ? `The ${provider.label} API key is invalid. This connection is now disabled; reconnect with a valid key.`
+            : providerFailure || 'The AI service could not complete your request. Please try again.'
         console.error('[chat] response stream failed', {
           errorName: error instanceof Error ? error.name : 'UnknownError',
         })
