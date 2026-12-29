@@ -105,7 +105,7 @@ export async function saveConversationMessage(session: string, userId: string, c
   const title = role === 'user' ? content.replace(/\s+/g, ' ').trim().slice(0, 72) : undefined
   await appwriteRequest(
     `/tablesdb/${DATABASE}/tables/${CONVERSATIONS}/rows/${encodeURIComponent(conversationId)}`,
-    { method: 'PATCH', session, body: { data: { ...(title ? { title } : {}), model_id: modelId.slice(0, 120), updated_at: now } },
+    { method: 'PATCH', session, body: { data: { ...(title ? { title } : {}), model_id: modelId.slice(0, 120), updated_at: now } } },
   )
 }
 
