@@ -78,7 +78,7 @@ export function ChatPanel({ initialModel }: { initialModel?: string }) {
       </div>
 
       <p className="border-b border-border px-4 py-2 text-center text-xs text-muted-foreground md:px-8">
-        Gemini, Groq and OpenRouter (free models) are available. DeepSeek is not enabled yet.
+        Gemini, Groq, OpenRouter (free models) and Cloudflare are available. DeepSeek is not enabled yet.
       </p>
       <div ref={scrollRef} className="flex-1 overflow-y-auto" aria-live="polite">
         {messages.length === 0 ? (

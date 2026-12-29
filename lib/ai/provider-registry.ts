@@ -1,7 +1,7 @@
 export type ChatProviderStatus = 'available' | 'pending_review'
 
 export type ChatProvider = {
-  id: 'google' | 'deepseek' | 'groq' | 'openrouter'
+  id: 'google' | 'deepseek' | 'groq' | 'openrouter' | 'cloudflare'
   name: string
   status: ChatProviderStatus
   statusLabel: string
@@ -44,6 +44,13 @@ export const CHAT_PROVIDERS: ChatProvider[] = [
     status: 'available',
     statusLabel: 'Available',
     note: 'Free models only, through the server-side OPENROUTER_API_KEY environment variable.',
+  },
+  {
+    id: 'cloudflare',
+    name: 'Cloudflare Workers AI',
+    status: 'available',
+    statusLabel: 'Available',
+    note: 'Configured through CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN.',
   },
 ]
 
@@ -89,6 +96,20 @@ export const CHAT_MODELS: ChatModel[] = [
     providerId: 'openrouter',
     // OpenRouter's router that only picks zero-cost models.
     apiModel: 'openrouter/free',
+    status: 'available',
+  },
+  {
+    id: 'cloudflare/llama-3.3-70b',
+    name: 'Cloudflare · Llama 3.3 70B',
+    providerId: 'cloudflare',
+    apiModel: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+    status: 'available',
+  },
+  {
+    id: 'cloudflare/qwen3-30b',
+    name: 'Cloudflare · Qwen3 30B',
+    providerId: 'cloudflare',
+    apiModel: '@cf/qwen/qwen3-30b-a3b-fp8',
     status: 'available',
   },
 ]

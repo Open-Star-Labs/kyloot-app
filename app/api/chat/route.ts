@@ -37,6 +37,7 @@ const PROVIDERS = {
   google: { label: 'Gemini', envKey: 'GEMINI_API_KEY' },
   groq: { label: 'Groq', envKey: 'GROQ_API_KEY' },
   openrouter: { label: 'OpenRouter', envKey: 'OPENROUTER_API_KEY' },
+  cloudflare: { label: 'Cloudflare Workers AI', envKey: 'CLOUDFLARE_API_TOKEN' },
 } as const
 
 type ProviderId = keyof typeof PROVIDERS
@@ -66,12 +67,13 @@ function buildRequest(
     }
   }
 
-  // Groq and OpenRouter share the OpenAI chat completions format.
+  // Groq, OpenRouter and Cloudflare share the OpenAI chat completions format.
   return {
-    url:
-      provider === 'groq'
-        ? 'https://api.groq.com/openai/v1/chat/completions'
-        : 'https://openrouter.ai/api/v1/chat/completions',
+    url: {
+      groq: 'https://api.groq.com/openai/v1/chat/completions',
+      openrouter: 'https://openrouter.ai/api/v1/chat/completions',
+      cloudflare: `https://api.cloudflare.com/client/v4/accounts/${process.env.CLOUDFLARE_ACCOUNT_ID}/ai/v1/chat/completions`,
+    }[provider],
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
     body: {
       model,
@@ -166,9 +168,9 @@ export async function POST(req: Request) {
   const provider = PROVIDERS[providerId]
 
   const apiKey = process.env[provider.envKey]
-  if (!apiKey) {
+  if (!apiKey || (providerId === 'cloudflare' && !process.env.CLOUDFLARE_ACCOUNT_ID)) {
     return Response.json(
-      { error: `${provider.label} is not configured for this deployment. Add ${provider.envKey} to the Vercel environment.` },
+      { error: `${provider.label} is not configured for this deployment. Add ${providerId === 'cloudflare' ? 'CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN' : provider.envKey} to the Vercel environment.` },
       { status: 503 },
     )
   }
