@@ -9,7 +9,7 @@ async function withFallback<T>(path: string, fallback: T): Promise<T> {
 }
 
 const emptyAccount: Account = {
-  plan: 'Free',
+  plan: 'Starter',
   monthlyTokenLimit: 0,
   cardBrand: '',
   cardLast4: '',
