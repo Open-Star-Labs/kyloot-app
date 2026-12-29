@@ -34,16 +34,16 @@ export const CHAT_PROVIDERS: ChatProvider[] = [
   {
     id: 'groq',
     name: 'Groq',
-    status: 'pending_review',
-    statusLabel: 'Pending review',
-    note: 'Provider adapter is prepared as a future integration; no requests are sent.',
+    status: 'available',
+    statusLabel: 'Available',
+    note: 'Configured through the server-side GROQ_API_KEY environment variable.',
   },
   {
     id: 'openrouter',
     name: 'OpenRouter',
-    status: 'pending_review',
-    statusLabel: 'Pending review',
-    note: 'Provider adapter is prepared as a future integration; no requests are sent.',
+    status: 'available',
+    statusLabel: 'Available',
+    note: 'Free models only, through the server-side OPENROUTER_API_KEY environment variable.',
   },
 ]
 
@@ -70,18 +70,26 @@ export const CHAT_MODELS: ChatModel[] = [
     status: 'pending_review',
   },
   {
-    id: 'groq/pending-model',
-    name: 'Groq models',
+    id: 'groq/gpt-oss-120b',
+    name: 'Groq · GPT-OSS 120B',
     providerId: 'groq',
-    apiModel: null,
-    status: 'pending_review',
+    apiModel: 'openai/gpt-oss-120b',
+    status: 'available',
   },
   {
-    id: 'openrouter/pending-model',
-    name: 'OpenRouter models',
+    id: 'groq/gpt-oss-20b',
+    name: 'Groq · GPT-OSS 20B',
+    providerId: 'groq',
+    apiModel: 'openai/gpt-oss-20b',
+    status: 'available',
+  },
+  {
+    id: 'openrouter/free',
+    name: 'OpenRouter · Free',
     providerId: 'openrouter',
-    apiModel: null,
-    status: 'pending_review',
+    // OpenRouter's router that only picks zero-cost models.
+    apiModel: 'openrouter/free',
+    status: 'available',
   },
 ]
 

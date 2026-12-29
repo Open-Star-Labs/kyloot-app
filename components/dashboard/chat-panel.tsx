@@ -78,7 +78,7 @@ export function ChatPanel({ initialModel }: { initialModel?: string }) {
       </div>
 
       <p className="border-b border-border px-4 py-2 text-center text-xs text-muted-foreground md:px-8">
-        Gemini is available. DeepSeek, Groq and OpenRouter are listed for future setup and are not enabled yet.
+        Gemini, Groq and OpenRouter (free models) are available. DeepSeek is not enabled yet.
       </p>
       <div ref={scrollRef} className="flex-1 overflow-y-auto" aria-live="polite">
         {messages.length === 0 ? (
@@ -143,7 +143,7 @@ export function ChatPanel({ initialModel }: { initialModel?: string }) {
                 className="flex items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm"
               >
                 {error.message || 'Something went wrong generating a response.'}
-                <button type="button" onClick={() => regenerate()} className="font-medium text-primary hover:underline">
+                <button type="button" onClick={() => regenerate({ body: { model } })} className="font-medium text-primary hover:underline">
                   Retry
                 </button>
               </li>

@@ -26,6 +26,83 @@ type GeminiStreamChunk = {
   promptFeedback?: { blockReason?: string }
 }
 
+type OpenAIStreamChunk = {
+  choices?: Array<{ delta?: { content?: string | null } }>
+  error?: { code?: number | string }
+}
+
+type ProviderMessage = { role: 'user' | 'assistant'; text: string }
+
+const PROVIDERS = {
+  google: { label: 'Gemini', envKey: 'GEMINI_API_KEY' },
+  groq: { label: 'Groq', envKey: 'GROQ_API_KEY' },
+  openrouter: { label: 'OpenRouter', envKey: 'OPENROUTER_API_KEY' },
+} as const
+
+type ProviderId = keyof typeof PROVIDERS
+
+function isProviderId(id: string): id is ProviderId {
+  return Object.hasOwn(PROVIDERS, id)
+}
+
+function buildRequest(
+  provider: ProviderId,
+  model: string,
+  apiKey: string,
+  messages: ProviderMessage[],
+): { url: string; headers: Record<string, string>; body: unknown } {
+  if (provider === 'google') {
+    return {
+      url: `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse`,
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+      body: {
+        systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+        contents: messages.map((message) => ({
+          role: message.role === 'assistant' ? 'model' : 'user',
+          parts: [{ text: message.text }],
+        })),
+        generationConfig: { temperature: 0.7, maxOutputTokens: 2048 },
+      },
+    }
+  }
+
+  // Groq and OpenRouter share the OpenAI chat completions format.
+  return {
+    url:
+      provider === 'groq'
+        ? 'https://api.groq.com/openai/v1/chat/completions'
+        : 'https://openrouter.ai/api/v1/chat/completions',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+    body: {
+      model,
+      stream: true,
+      temperature: 0.7,
+      // Reasoning models spend part of this budget before the visible answer.
+      max_tokens: 4096,
+      messages: [
+        { role: 'system', content: SYSTEM_PROMPT },
+        ...messages.map((message) => ({ role: message.role, content: message.text })),
+      ],
+    },
+  }
+}
+
+function readDelta(provider: ProviderId, data: string) {
+  if (provider === 'google') {
+    const chunk = JSON.parse(data) as GeminiStreamChunk
+    if (chunk.promptFeedback?.blockReason) {
+      throw new Error('The request could not be completed. Please rephrase it and try again.')
+    }
+    return chunk.candidates?.[0]?.content?.parts?.map((part) => part.text ?? '').join('') ?? ''
+  }
+
+  const chunk = JSON.parse(data) as OpenAIStreamChunk
+  if (chunk.error) {
+    throw new Error('The AI service could not complete your request. Please try again.')
+  }
+  return chunk.choices?.[0]?.delta?.content ?? ''
+}
+
 function getMessageText(message: UIMessage) {
   return message.parts
     .flatMap((part) => (part.type === 'text' ? [part.text] : []))
@@ -43,14 +120,6 @@ export async function POST(req: Request) {
     await appwriteRequest('/account', { session })
   } catch {
     return Response.json({ error: 'Your session is invalid. Please sign in again.' }, { status: 401 })
-  }
-
-  const apiKey = process.env.GEMINI_API_KEY
-  if (!apiKey) {
-    return Response.json(
-      { error: 'The AI service is not configured for this deployment. Add GEMINI_API_KEY to the Vercel environment.' },
-      { status: 503 },
-    )
   }
 
   const contentLength = Number(req.headers.get('content-length') ?? 0)
@@ -85,17 +154,27 @@ export async function POST(req: Request) {
   const requestedModel = typeof body.model === 'string' ? body.model : DEFAULT_CHAT_MODEL_ID
   const modelConfig = getReadyChatModel(requestedModel)
 
-  if (!modelConfig) {
+  if (!modelConfig || !isProviderId(modelConfig.providerId)) {
     return Response.json(
-      { error: 'This model is not enabled yet. Choose an available Gemini model.' },
+      { error: 'This model is not enabled yet. Choose an available model.' },
       { status: 400 },
     )
   }
 
   const providerModel = modelConfig.apiModel
+  const providerId: ProviderId = modelConfig.providerId
+  const provider = PROVIDERS[providerId]
+
+  const apiKey = process.env[provider.envKey]
+  if (!apiKey) {
+    return Response.json(
+      { error: `${provider.label} is not configured for this deployment. Add ${provider.envKey} to the Vercel environment.` },
+      { status: 503 },
+    )
+  }
 
   let totalChars = 0
-  const contents: Array<{ role: 'user' | 'model'; parts: Array<{ text: string }> }> = []
+  const contents: ProviderMessage[] = []
 
   for (const message of body.messages as UIMessage[]) {
     const text = getMessageText(message)
@@ -108,10 +187,7 @@ export async function POST(req: Request) {
     if (totalChars > MAX_TOTAL_CHARS) {
       return Response.json({ error: 'The conversation is too large. Please start a new chat.' }, { status: 400 })
     }
-    contents.push({
-      role: message.role === 'assistant' ? 'model' : 'user',
-      parts: [{ text }],
-    })
+    contents.push({ role: message.role === 'assistant' ? 'assistant' : 'user', text })
   }
 
   if (!contents.length || !contents.some((message) => message.role === 'user') || totalChars > MAX_TOTAL_CHARS) {
@@ -128,38 +204,27 @@ export async function POST(req: Request) {
       writer.write({ type: 'text-start', id: textId })
 
       try {
-        const response = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${providerModel}:streamGenerateContent?alt=sse`,
-          {
-            method: 'POST',
-            cache: 'no-store',
-            signal: req.signal,
-            headers: {
-              'Content-Type': 'application/json',
-              'x-goog-api-key': apiKey,
-            },
-            body: JSON.stringify({
-              systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
-              contents,
-              generationConfig: {
-                temperature: 0.7,
-                maxOutputTokens: 2048,
-              },
-            }),
-          },
-        )
+        const request = buildRequest(providerId, providerModel, apiKey, contents)
+        const response = await fetch(request.url, {
+          method: 'POST',
+          cache: 'no-store',
+          signal: req.signal,
+          headers: request.headers,
+          body: JSON.stringify(request.body),
+        })
 
         if (!response.ok) {
           const payload = (await response.json().catch(() => null)) as
             | { error?: { status?: string } }
             | null
-          console.error('[chat] Gemini request failed', {
+          console.error('[chat] provider request failed', {
+            provider: providerId,
             status: response.status,
             providerStatus: payload?.error?.status ?? 'unknown',
           })
           if (response.status === 429) throw new Error('The AI usage limit has been reached. Please try again later.')
           if (response.status === 401 || response.status === 403) {
-            throw new Error('The Gemini API key is invalid or does not have access to this model.')
+            throw new Error(`The ${provider.label} API key is invalid or does not have access to this model.`)
           }
           throw new Error('The AI service could not complete your request. Please try again.')
         }
@@ -175,12 +240,7 @@ export async function POST(req: Request) {
           const data = line.slice(5).trim()
           if (!data || data === '[DONE]') return
 
-          const chunk = JSON.parse(data) as GeminiStreamChunk
-          if (chunk.promptFeedback?.blockReason) {
-            throw new Error('The request could not be completed. Please rephrase it and try again.')
-          }
-
-          const delta = chunk.candidates?.[0]?.content?.parts?.map((part) => part.text ?? '').join('') ?? ''
+          const delta = readDelta(providerId, data)
           if (delta) {
             hasText = true
             writer.write({ type: 'text-delta', id: textId, delta })
