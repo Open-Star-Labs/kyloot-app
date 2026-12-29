@@ -5,6 +5,7 @@ import { ArrowUp, RotateCcw, Sparkles, Square } from 'lucide-react'
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { LogoMark } from '@/components/logo'
 import { cn } from '@/lib/utils'
+import { CHAT_MODELS, DEFAULT_CHAT_MODEL_ID, getReadyChatModel } from '@/lib/ai/provider-registry'
 
 const SUGGESTIONS = [
   'Help me plan a new software feature',
@@ -13,16 +14,15 @@ const SUGGESTIONS = [
   'Compare two approaches for building an AI assistant',
 ]
 
-const DEFAULT_MODEL = 'google/gemini-3.5-flash-lite'
-const FLASH_MODEL = 'google/gemini-3.8-flash'
-
 export function ChatPanel({ initialModel }: { initialModel?: string }) {
-  const [model] = useState(initialModel === FLASH_MODEL ? FLASH_MODEL : DEFAULT_MODEL)
+  const [model, setModel] = useState(
+    getReadyChatModel(initialModel) ? initialModel! : DEFAULT_CHAT_MODEL_ID,
+  )
   const [input, setInput] = useState('')
   const { messages, sendMessage, status, stop, error, regenerate, setMessages } = useChat()
   const scrollRef = useRef<HTMLDivElement>(null)
   const busy = status === 'submitted' || status === 'streaming'
-  const modelName = model === FLASH_MODEL ? 'Gemini 3.8 Flash' : 'Gemini 3.5 Flash-Lite'
+  const modelName = getReadyChatModel(model)?.name ?? 'Gemini 3.5 Flash-Lite'
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' })
@@ -47,7 +47,23 @@ export function ChatPanel({ initialModel }: { initialModel?: string }) {
       <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3 md:px-8">
         <div className="inline-flex items-center gap-2 rounded-lg border border-input bg-card px-3 py-2 text-sm font-medium">
           <Sparkles className="size-4 text-primary" aria-hidden="true" />
-          <span>{modelName}</span>
+          <label htmlFor="chat-model" className="sr-only">
+            Choose AI model
+          </label>
+          <select
+            id="chat-model"
+            value={model}
+            onChange={(event) => setModel(event.target.value)}
+            disabled={busy}
+            aria-label="Choose AI model"
+            className="max-w-[240px] cursor-pointer bg-transparent outline-none disabled:cursor-not-allowed"
+          >
+            {CHAT_MODELS.map((item) => (
+              <option key={item.id} value={item.id} disabled={item.status !== 'available'}>
+                {item.name}{item.status !== 'available' ? ' — Pending review' : ''}
+              </option>
+            ))}
+          </select>
         </div>
         {messages.length > 0 && (
           <button
@@ -61,6 +77,9 @@ export function ChatPanel({ initialModel }: { initialModel?: string }) {
         )}
       </div>
 
+      <p className="border-b border-border px-4 py-2 text-center text-xs text-muted-foreground md:px-8">
+        Gemini is available. DeepSeek, Groq and OpenRouter are listed for future setup and are not enabled yet.
+      </p>
       <div ref={scrollRef} className="flex-1 overflow-y-auto" aria-live="polite">
         {messages.length === 0 ? (
           <div className="mx-auto flex h-full max-w-2xl flex-col items-center justify-center gap-8 px-4 py-10 text-center">
