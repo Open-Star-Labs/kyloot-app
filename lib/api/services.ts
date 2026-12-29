@@ -1,26 +1,27 @@
 import { apiFetch, isApiConfigured } from './client'
-import {
-  mockAccount,
-  mockApiKeys,
-  mockConversations,
-  mockDailyUsage,
-  mockInvoices,
-  mockModelUsage,
-} from './mock-data'
 import type { Account, ApiKey, Conversation, DailyUsage, Invoice, ModelUsage } from './types'
 
-// Each service reads from the real API once NEXT_PUBLIC_API_BASE_URL is set,
-// and falls back to demo data until then so every screen stays explorable.
+// Services read from the real API when NEXT_PUBLIC_API_BASE_URL is set.
+// When not configured, return empty data so the UI shows proper empty states instead of sample figures.
 async function withFallback<T>(path: string, fallback: T): Promise<T> {
   if (!isApiConfigured) return fallback
   return apiFetch<T>(path)
 }
 
-export const getDailyUsage = () => withFallback<DailyUsage[]>('/v1/usage/daily', mockDailyUsage)
-export const getModelUsage = () => withFallback<ModelUsage[]>('/v1/usage/models', mockModelUsage)
-export const getApiKeys = () => withFallback<ApiKey[]>('/v1/keys', mockApiKeys)
-export const getConversations = () => withFallback<Conversation[]>('/v1/conversations', mockConversations)
-export const getInvoices = () => withFallback<Invoice[]>('/v1/billing/invoices', mockInvoices)
-export const getAccount = () => withFallback<Account>('/v1/account', mockAccount)
+const emptyAccount: Account = {
+  plan: 'Free',
+  monthlyTokenLimit: 0,
+  cardBrand: '',
+  cardLast4: '',
+  cardExpiry: '',
+  renewsOn: '',
+}
+
+export const getDailyUsage = () => withFallback<DailyUsage[]>('/v1/usage/daily', [])
+export const getModelUsage = () => withFallback<ModelUsage[]>('/v1/usage/models', [])
+export const getApiKeys = () => withFallback<ApiKey[]>('/v1/keys', [])
+export const getConversations = () => withFallback<Conversation[]>('/v1/conversations', [])
+export const getInvoices = () => withFallback<Invoice[]>('/v1/billing/invoices', [])
+export const getAccount = () => withFallback<Account>('/v1/account', emptyAccount)
 
 export { isApiConfigured }
