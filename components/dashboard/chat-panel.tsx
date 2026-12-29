@@ -20,10 +20,13 @@ export function ChatPanel({ initialModel }: { initialModel?: string }) {
   )
   const [input, setInput] = useState('')
   const [quota, setQuota] = useState<{ dayUsed: number; perDay: number } | null>(null)
+  const [personalProviders, setPersonalProviders] = useState<string[]>([])
   const { messages, sendMessage, status, stop, error, regenerate, setMessages } = useChat()
   const scrollRef = useRef<HTMLDivElement>(null)
   const busy = status === 'submitted' || status === 'streaming'
-  const modelName = getReadyChatModel(model)?.name ?? 'Gemini 3.5 Flash-Lite'
+  const selectedModel = getReadyChatModel(model)
+  const modelName = selectedModel?.name ?? 'Gemini 3.5 Flash-Lite'
+  const usesPersonalKey = selectedModel ? personalProviders.includes(selectedModel.providerId) : false
 
   useEffect(() => {
     let cancelled = false
@@ -31,8 +34,9 @@ export function ChatPanel({ initialModel }: { initialModel?: string }) {
       try {
         const response = await fetch('/api/usage/quota', { cache: 'no-store' })
         if (!response.ok) return
-        const data = await response.json() as { quota?: { dayUsed: number; perDay: number } }
+        const data = await response.json() as { quota?: { dayUsed: number; perDay: number }; personalProviders?: string[] }
         if (!cancelled && data.quota) setQuota({ dayUsed: data.quota.dayUsed, perDay: data.quota.perDay })
+        if (!cancelled) setPersonalProviders(data.personalProviders ?? [])
       } catch {
         // Quota status is informative; server-side enforcement remains authoritative.
       }
@@ -95,7 +99,7 @@ export function ChatPanel({ initialModel }: { initialModel?: string }) {
       </div>
 
       <p className="border-b border-border px-4 py-2 text-center text-xs text-muted-foreground md:px-8">
-        Free usage · {quota ? `${Math.min(quota.dayUsed, quota.perDay)}/${quota.perDay} daily requests used` : 'quota status loading'}
+        {usesPersonalKey ? 'Personal API key · provider quota applies' : `Free usage · ${quota ? `${Math.min(quota.dayUsed, quota.perDay)}/${quota.perDay} daily requests used` : 'quota status loading'}`}
       </p>
       <div ref={scrollRef} className="flex-1 overflow-y-auto" aria-live="polite">
         {messages.length === 0 ? (
