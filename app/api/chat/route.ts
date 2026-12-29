@@ -11,6 +11,7 @@ import { consumeChatQuota } from '@/lib/server/rate-limit'
 import { loadActiveMemoryContext } from '@/lib/server/memory-store'
 import { disableProviderConnection, getProviderConnection, type ProviderId as PersonalProviderId } from '@/lib/server/provider-connections'
 import { recordTokenUsage } from '@/lib/server/usage-store'
+import { saveConversationMessage } from '@/lib/server/conversation-store'
 
 export const maxDuration = 60
 
@@ -159,7 +160,7 @@ export async function POST(req: Request) {
   }
 
   const body = (await req.json().catch(() => null)) as
-    | { messages?: unknown[]; model?: unknown }
+    | { messages?: unknown[]; model?: unknown; conversationId?: unknown }
     | null
 
   if (!body || !Array.isArray(body.messages) || body.messages.length === 0 || body.messages.length > MAX_MESSAGES) {
@@ -182,6 +183,7 @@ export async function POST(req: Request) {
     return Response.json({ error: 'One or more chat messages are malformed.' }, { status: 400 })
   }
 
+  const conversationId = typeof body.conversationId === 'string' && /^[0-9a-f-]{36}$/i.test(body.conversationId) ? body.conversationId : null
   const requestedModel = typeof body.model === 'string' ? body.model : DEFAULT_CHAT_MODEL_ID
   const modelConfig = getReadyChatModel(requestedModel)
 
@@ -269,6 +271,7 @@ export async function POST(req: Request) {
       const messageId = generateId()
       const textId = generateId()
       let hasText = false
+      let outputText = ''
       let outputChars = 0
       let reportedInputTokens: number | undefined
       let reportedOutputTokens: number | undefined
@@ -325,6 +328,7 @@ export async function POST(req: Request) {
           if (typeof parsed.outputTokens === 'number') reportedOutputTokens = parsed.outputTokens
           if (parsed.text) {
             hasText = true
+            outputText += parsed.text
             outputChars += parsed.text.length
             writer.write({ type: 'text-delta', id: textId, delta: parsed.text })
           }
@@ -357,6 +361,17 @@ export async function POST(req: Request) {
           })
         } catch {
           console.warn('[chat] token usage could not be recorded')
+        }
+        if (conversationId) {
+          const latestUserMessage = [...contents].reverse().find((item) => item.role === 'user')
+          if (latestUserMessage) {
+            try {
+              await saveConversationMessage(session, account.$id, conversationId, 'user', latestUserMessage.text, modelConfig.id)
+              await saveConversationMessage(session, account.$id, conversationId, 'assistant', outputText, modelConfig.id)
+            } catch {
+              console.warn('[chat] conversation history could not be saved')
+            }
+          }
         }
         writer.write({ type: 'text-end', id: textId })
         writer.setOutcome({ status: 'completed' })
