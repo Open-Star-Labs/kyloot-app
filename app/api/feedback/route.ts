@@ -14,6 +14,25 @@ function ownerPermissions(userId: string) {
   return [`read("${role}")`, `update("${role}")`, `delete("${role}")`]
 }
 
+export async function GET(request: Request) {
+  try {
+    const { session, userId } = await getMemoryAccount()
+    const conversationId = new URL(request.url).searchParams.get('conversationId')
+    if (!conversationId) return NextResponse.json({ error: 'Conversation is required.' }, { status: 400 })
+    await getConversation(session, userId, conversationId)
+    const params = new URLSearchParams()
+    params.append('queries[]', JSON.stringify({ method: 'equal', attribute: 'owner_id', values: [userId] }))
+    params.append('queries[]', JSON.stringify({ method: 'equal', attribute: 'conversation_id', values: [conversationId] }))
+    params.append('queries[]', JSON.stringify({ method: 'limit', values: [200] }))
+    const result = await appwriteRequest<Rows<FeedbackRow>>(
+      `/tablesdb/${DATABASE}/tables/${TABLE}/rows?${params.toString()}`, { session },
+    )
+    return NextResponse.json({ feedback: Object.fromEntries((result.rows ?? []).map((row) => [row.message_id, row.rating])) })
+  } catch {
+    return NextResponse.json({ error: 'Could not load feedback.' }, { status: 503 })
+  }
+}
+
 export async function POST(request: Request) {
   try {
     const { session, userId } = await getMemoryAccount()
