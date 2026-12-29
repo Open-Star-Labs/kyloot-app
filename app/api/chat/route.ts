@@ -12,6 +12,7 @@ export const maxDuration = 60
 const MAX_MESSAGES = 60
 const MAX_MESSAGE_CHARS = 12_000
 const MAX_TOTAL_CHARS = 40_000
+const MAX_REQUEST_BYTES = 1_000_000
 const SYSTEM_PROMPT =
   'You are KYLOOT, a precise, friendly AI assistant. Answer clearly, help with learning and software development, and keep responses focused. Use Markdown when it improves readability.'
 
@@ -56,12 +57,33 @@ export async function POST(req: Request) {
     )
   }
 
+  const contentLength = Number(req.headers.get('content-length') ?? 0)
+  if (contentLength > MAX_REQUEST_BYTES) {
+    return Response.json({ error: 'The chat request is too large.' }, { status: 413 })
+  }
+
   const body = (await req.json().catch(() => null)) as
-    | { messages?: UIMessage[]; model?: unknown }
+    | { messages?: unknown[]; model?: unknown }
     | null
 
   if (!body || !Array.isArray(body.messages) || body.messages.length === 0 || body.messages.length > MAX_MESSAGES) {
     return Response.json({ error: 'Invalid chat request.' }, { status: 400 })
+  }
+
+  const hasValidMessageShape = body.messages.every((message) => {
+    if (!message || typeof message !== 'object') return false
+    const candidate = message as { role?: unknown; parts?: unknown }
+    if (candidate.role !== 'user' && candidate.role !== 'assistant') return false
+    if (!Array.isArray(candidate.parts)) return false
+    return candidate.parts.every((part) => {
+      if (!part || typeof part !== 'object') return false
+      const item = part as { type?: unknown; text?: unknown }
+      return item.type !== 'text' || typeof item.text === 'string'
+    })
+  })
+
+  if (!hasValidMessageShape) {
+    return Response.json({ error: 'One or more chat messages are malformed.' }, { status: 400 })
   }
 
   const selectedModel =
@@ -73,13 +95,17 @@ export async function POST(req: Request) {
   let totalChars = 0
   const contents: Array<{ role: 'user' | 'model'; parts: Array<{ text: string }> }> = []
 
-  for (const message of body.messages.slice(-MAX_MESSAGES)) {
-    if (!message || (message.role !== 'user' && message.role !== 'assistant')) continue
-
+  for (const message of body.messages as UIMessage[]) {
     const text = getMessageText(message)
-    if (!text || text.length > MAX_MESSAGE_CHARS) continue
+    if (!text) continue
+    if (text.length > MAX_MESSAGE_CHARS) {
+      return Response.json({ error: 'A message is too long. Please shorten it and try again.' }, { status: 400 })
+    }
 
     totalChars += text.length
+    if (totalChars > MAX_TOTAL_CHARS) {
+      return Response.json({ error: 'The conversation is too large. Please start a new chat.' }, { status: 400 })
+    }
     contents.push({
       role: message.role === 'assistant' ? 'model' : 'user',
       parts: [{ text }],
