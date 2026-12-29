@@ -22,13 +22,13 @@ export async function POST(request: Request) {
     if (connection?.status === 'disabled') {
       return Response.json({ error: 'Your Groq connection is disabled. Reconnect it to use speech recognition.' }, { status: 409 })
     }
-    const quota = await consumeChatQuota(userId, Boolean(connection))
-    if (!quota.allowed) {
-      return Response.json({ error: 'Your speech usage limit has been reached. Please wait and try again.' }, { status: 429, headers: { 'Retry-After': String(Math.max(1, quota.retryAfter)) } })
-    }
     const apiKey = connection?.apiKey || process.env.GROQ_API_KEY
     if (!apiKey) {
       return Response.json({ error: 'Speech recognition needs an active Groq API connection.' }, { status: 503 })
+    }
+    const quota = await consumeChatQuota(userId, Boolean(connection))
+    if (!quota.allowed) {
+      return Response.json({ error: 'Your speech usage limit has been reached. Please wait and try again.' }, { status: 429, headers: { 'Retry-After': String(Math.max(1, quota.retryAfter)) } })
     }
 
     const payload = new FormData()
