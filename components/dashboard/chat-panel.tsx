@@ -14,11 +14,13 @@ const SUGGESTIONS = [
   'Compare two approaches for building an AI assistant',
 ]
 
-export function ChatPanel({ initialModel }: { initialModel?: string }) {
+export function ChatPanel({ initialModel, initialConversationId }: { initialModel?: string; initialConversationId?: string }) {
   const [model, setModel] = useState(
     getReadyChatModel(initialModel) ? initialModel! : DEFAULT_CHAT_MODEL_ID,
   )
   const [input, setInput] = useState('')
+  const [conversationId, setConversationId] = useState<string | null>(initialConversationId ?? null)
+  const [historyLoading, setHistoryLoading] = useState(Boolean(initialConversationId))
   const [quota, setQuota] = useState<{ dayUsed: number; perDay: number } | null>(null)
   const [personalProviders, setPersonalProviders] = useState<string[]>([])
   const { messages, sendMessage, status, stop, error, regenerate, setMessages } = useChat()
@@ -27,6 +29,22 @@ export function ChatPanel({ initialModel }: { initialModel?: string }) {
   const selectedModel = getReadyChatModel(model)
   const modelName = selectedModel?.name ?? 'Gemini 3.5 Flash-Lite'
   const usesPersonalKey = selectedModel ? personalProviders.includes(selectedModel.providerId) : false
+
+  useEffect(() => {
+    if (!initialConversationId) return
+    let cancelled = false
+    fetch(`/api/history/${encodeURIComponent(initialConversationId)}`, { cache: 'no-store' })
+      .then(async (response) => {
+        const data = await response.json() as { conversation?: { modelId: string; messages: { id: string; role: 'user' | 'assistant'; content: string }[] }; error?: string }
+        if (!response.ok || !data.conversation) throw new Error(data.error || 'Could not load conversation.')
+        if (cancelled) return
+        setModel(getReadyChatModel(data.conversation.modelId) ? data.conversation.modelId : DEFAULT_CHAT_MODEL_ID)
+        setMessages(data.conversation.messages.map((item) => ({ id: item.id, role: item.role, parts: [{ type: 'text' as const, text: item.content }] })))
+      })
+      .catch(() => { if (!cancelled) setHistoryLoading(false) })
+      .finally(() => { if (!cancelled) setHistoryLoading(false) })
+    return () => { cancelled = true }
+  }, [initialConversationId, setMessages])
 
   useEffect(() => {
     let cancelled = false
@@ -52,8 +70,18 @@ export function ChatPanel({ initialModel }: { initialModel?: string }) {
   function submit(text: string) {
     const value = text.trim()
     if (!value || busy) return
-    sendMessage({ text: value }, { body: { model } })
-    setInput('')
+    void (async () => {
+      let activeConversationId = conversationId
+      if (!activeConversationId) {
+        const response = await fetch('/api/history', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ modelId: model, title: value.slice(0, 72) }) })
+        const data = await response.json() as { id?: string; error?: string }
+        if (!response.ok || !data.id) { setInput(value); return }
+        activeConversationId = data.id
+        setConversationId(data.id)
+      }
+      sendMessage({ text: value }, { body: { model, conversationId: activeConversationId } })
+      setInput('')
+    })()
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
@@ -89,7 +117,7 @@ export function ChatPanel({ initialModel }: { initialModel?: string }) {
         {messages.length > 0 && (
           <button
             type="button"
-            onClick={() => setMessages([])}
+            onClick={() => { setMessages([]); setConversationId(null); setInput('') }}
             className="inline-flex h-9 items-center gap-2 rounded-lg px-3 text-sm text-muted-foreground hover:bg-accent hover:text-foreground"
           >
             <RotateCcw className="size-4" aria-hidden="true" />
@@ -102,7 +130,7 @@ export function ChatPanel({ initialModel }: { initialModel?: string }) {
         {usesPersonalKey ? 'Personal API key · provider quota applies' : `Free usage · ${quota ? `${Math.min(quota.dayUsed, quota.perDay)}/${quota.perDay} daily requests used` : 'quota status loading'}`}
       </p>
       <div ref={scrollRef} className="flex-1 overflow-y-auto" aria-live="polite">
-        {messages.length === 0 ? (
+        {historyLoading ? <p className="p-8 text-center text-sm text-muted-foreground">Loading conversation…</p> : messages.length === 0 ? (
           <div className="mx-auto flex h-full max-w-2xl flex-col items-center justify-center gap-8 px-4 py-10 text-center">
             <div className="flex flex-col items-center gap-4">
               <LogoMark className="size-12" />
