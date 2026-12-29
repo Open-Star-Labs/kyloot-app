@@ -50,7 +50,7 @@ function limits() {
   return { perMinute, perDay }
 }
 
-export async function consumeChatQuota(accountId: string) {
+export async function consumeChatQuota(accountId: string, personalProviderKey = false) {
   const { perMinute, perDay } = limits()
   const keys = keysFor(accountId)
   const result = await redisCommand<number[]>([
@@ -62,15 +62,15 @@ export async function consumeChatQuota(accountId: string) {
   if (!Number.isSafeInteger(minuteUsed) || !Number.isSafeInteger(dayUsed)) {
     throw new Error('QUOTA_STORE_BAD_RESPONSE')
   }
-  const allowed = minuteUsed <= perMinute && dayUsed <= perDay
+  const allowed = minuteUsed <= perMinute && (personalProviderKey || dayUsed <= perDay)
   return {
     allowed,
     minuteUsed,
     dayUsed,
     perMinute,
     perDay,
-    retryAfter: dayUsed > perDay ? keys.dayRetry : minuteUsed > perMinute ? keys.minuteRetry : 0,
-    resetsAt: new Date(Date.now() + (dayUsed > perDay ? keys.dayRetry : keys.minuteRetry) * 1000).toISOString(),
+    retryAfter: !personalProviderKey && dayUsed > perDay ? keys.dayRetry : minuteUsed > perMinute ? keys.minuteRetry : 0,
+    resetsAt: new Date(Date.now() + (!personalProviderKey && dayUsed > perDay ? keys.dayRetry : keys.minuteRetry) * 1000).toISOString(),
   }
 }
 
