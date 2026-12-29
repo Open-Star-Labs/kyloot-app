@@ -6,6 +6,7 @@ import { Badge, Panel, buttonStyles } from './primitives'
 
 type ProviderId = 'google' | 'groq' | 'openrouter' | 'cloudflare'
 type Connection = { providerId: ProviderId; maskedKey: string; status: 'active' | 'disabled'; statusReason: string | null; accountId: string | null; createdAt: string }
+type SystemProviders = Record<ProviderId, boolean>
 const PROVIDERS: { id: ProviderId; name: string; description: string }[] = [
   { id: 'google', name: 'Google Gemini', description: 'Gemini models and Google AI API' },
   { id: 'groq', name: 'Groq', description: 'Fast inference with your Groq API key' },
@@ -15,6 +16,7 @@ const PROVIDERS: { id: ProviderId; name: string; description: string }[] = [
 
 export function ProviderConnections() {
   const [connections, setConnections] = useState<Connection[]>([])
+  const [systemProviders, setSystemProviders] = useState<SystemProviders>({ google: false, groq: false, openrouter: false, cloudflare: false })
   const [providerId, setProviderId] = useState<ProviderId>('google')
   const [apiKey, setApiKey] = useState('')
   const [accountId, setAccountId] = useState('')
@@ -28,9 +30,10 @@ export function ProviderConnections() {
     setLoading(true)
     try {
       const response = await fetch('/api/providers', { cache: 'no-store' })
-      const data = await response.json() as { providers?: Connection[]; error?: string }
+      const data = await response.json() as { providers?: Connection[]; systemProviders?: SystemProviders; error?: string }
       if (!response.ok) throw new Error(data.error || 'Could not load connections.')
       setConnections(data.providers ?? [])
+      setSystemProviders(data.systemProviders ?? { google: false, groq: false, openrouter: false, cloudflare: false })
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not load connections.')
     } finally { setLoading(false) }
@@ -76,16 +79,17 @@ export function ProviderConnections() {
           {loading ? <p className="p-5 text-sm text-muted-foreground">Loading providers…</p> :
             PROVIDERS.map((provider) => {
               const connection = connections.find((item) => item.providerId === provider.id)
+              const systemReady = systemProviders[provider.id]
               return (
                 <div key={provider.id} className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center">
                   <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent text-primary"><Cloud className="size-5" /></div>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <p className="font-medium">{provider.name}</p>
-                      {connection && <Badge tone={connection.status === 'active' ? 'primary' : 'highlight'}>{connection.status === 'active' ? 'Connected' : 'Disabled'}</Badge>}
+                      {connection ? <Badge tone={connection.status === 'active' ? 'primary' : 'highlight'}>{connection.status === 'active' ? 'Personal key connected' : 'Disabled'}</Badge> : systemReady ? <Badge tone="primary">KYLOOT key available</Badge> : null}
                     </div>
                     <p className="text-sm text-muted-foreground">{connection ? connection.maskedKey : provider.description}</p>
-                    {connection?.status === 'disabled' && <p className="mt-1 text-xs text-amber-700">Usage limit reached or provider access disabled. Replace the key to reactivate.</p>}
+                    {connection?.status === 'disabled' && <p className="mt-1 text-xs text-amber-700">{connection.statusReason === 'quota_exhausted' ? 'Provider token quota exhausted. Replace the key or wait for the provider quota to reset.' : 'Provider key access is invalid. Replace the key to reactivate.'}</p>}
                   </div>
                   {connection && <button type="button" disabled={removing === provider.id} onClick={() => void disconnect(provider.id)} className={buttonStyles.secondary}>{removing === provider.id ? <Loader2 className="size-4 animate-spin" /> : <Trash2 className="size-4" />} Disconnect</button>}
                 </div>
