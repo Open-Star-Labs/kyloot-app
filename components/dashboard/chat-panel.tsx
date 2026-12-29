@@ -55,6 +55,7 @@ export function ChatPanel({ initialModel, initialConversationId }: { initialMode
   const scrollRef = useRef<HTMLDivElement>(null)
   const recognitionRef = useRef<RecognitionLike | null>(null)
   const wasBusyRef = useRef(false)
+  const voiceModeRef = useRef(false)
   const busy = status === 'submitted' || status === 'streaming'
   const selectedModel = getReadyChatModel(model)
   const modelName = selectedModel?.name ?? 'Gemini 3.5 Flash-Lite'
@@ -116,7 +117,7 @@ export function ChatPanel({ initialModel, initialConversationId }: { initialMode
         }
         if (transcript.trim()) {
           setInput(transcript.trim())
-          if (voiceMode) submit(transcript.trim())
+          if (voiceModeRef.current) submit(transcript.trim())
         }
       }
       recognition.onend = () => setListening(false)
@@ -132,7 +133,7 @@ export function ChatPanel({ initialModel, initialConversationId }: { initialMode
       setListening(false)
       setVoiceNotice('Could not start the microphone. Check browser permission and try again.')
     }
-  }, [voiceMode])
+  }, [])
 
   useEffect(() => () => {
     recognitionRef.current?.stop()
@@ -194,7 +195,7 @@ export function ChatPanel({ initialModel, initialConversationId }: { initialMode
     setMessages(messages.slice(0, index))
     setEditingId(null)
     setEditDraft('')
-    submit(value)
+    window.setTimeout(() => submit(value), 0)
   }
 
   async function copyMessage(id: string, text: string) {
@@ -252,12 +253,14 @@ export function ChatPanel({ initialModel, initialConversationId }: { initialMode
 
   function toggleVoiceMode() {
     if (voiceMode) {
+      voiceModeRef.current = false
       setVoiceMode(false)
       recognitionRef.current?.stop()
       if ('speechSynthesis' in window) window.speechSynthesis.cancel()
       setListening(false)
       setSpeakingId(null)
     } else {
+      voiceModeRef.current = true
       setVoiceMode(true)
       startListening()
     }
