@@ -27,9 +27,9 @@ export const CHAT_PROVIDERS: ChatProvider[] = [
   {
     id: 'deepseek',
     name: 'DeepSeek',
-    status: 'available',
-    statusLabel: 'Available',
-    note: 'Configured through DEEPSEEK_API_KEY. The DeepSeek API is prepaid.',
+    status: 'pending_review',
+    statusLabel: 'Paid API — disabled in Free mode',
+    note: 'DeepSeek API is prepaid, so it is disabled in KYLOOT Free mode.',
   },
   {
     id: 'groq',
@@ -71,10 +71,10 @@ export const CHAT_MODELS: ChatModel[] = [
   },
   {
     id: 'deepseek/deepseek-flash',
-    name: 'DeepSeek Flash',
+    name: 'DeepSeek Flash · Paid',
     providerId: 'deepseek',
     apiModel: 'deepseek-flash',
-    status: 'available',
+    status: 'pending_review',
   },
   {
     id: 'groq/gpt-oss-120b',
