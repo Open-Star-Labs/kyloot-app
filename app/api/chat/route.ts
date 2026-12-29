@@ -15,9 +15,11 @@ const MAX_TOTAL_CHARS = 40_000
 const SYSTEM_PROMPT =
   'You are KYLOOT, a precise, friendly AI assistant. Answer clearly, help with learning and software development, and keep responses focused. Use Markdown when it improves readability.'
 
+const DEEPSEEK_MODEL = 'deepseek/deepseek-flash'
 const AVAILABLE_MODELS: Record<string, string> = {
   'google/gemini-3.8-flash': 'gemini-3.8-flash',
   'google/gemini-3.5-flash-lite': 'gemini-3.5-flash-lite',
+  [DEEPSEEK_MODEL]: 'deepseek-flash',
 }
 const DEFAULT_MODEL = 'google/gemini-3.5-flash-lite'
 
@@ -27,6 +29,13 @@ type GeminiStreamChunk = {
     finishReason?: string
   }>
   promptFeedback?: { blockReason?: string }
+}
+
+type DeepSeekStreamChunk = {
+  choices?: Array<{
+    delta?: { content?: string | null }
+    finish_reason?: string | null
+  }>
 }
 
 function getMessageText(message: UIMessage) {
@@ -48,14 +57,6 @@ export async function POST(req: Request) {
     return Response.json({ error: 'Your session is invalid. Please sign in again.' }, { status: 401 })
   }
 
-  const apiKey = process.env.GEMINI_API_KEY
-  if (!apiKey) {
-    return Response.json(
-      { error: 'The AI service is not configured for this deployment. Add GEMINI_API_KEY to the Vercel environment.' },
-      { status: 503 },
-    )
-  }
-
   const body = (await req.json().catch(() => null)) as
     | { messages?: UIMessage[]; model?: unknown }
     | null
@@ -69,9 +70,20 @@ export async function POST(req: Request) {
       ? body.model
       : DEFAULT_MODEL
   const providerModel = AVAILABLE_MODELS[selectedModel]
+  const isDeepSeek = selectedModel === DEEPSEEK_MODEL
+  const apiKey = isDeepSeek ? process.env.DEEPSEEK_API_KEY : process.env.GEMINI_API_KEY
+
+  if (!apiKey) {
+    const variableName = isDeepSeek ? 'DEEPSEEK_API_KEY' : 'GEMINI_API_KEY'
+    return Response.json(
+      { error: 'The selected AI provider is not configured. Add ' + variableName + ' to the Vercel environment.' },
+      { status: 503 },
+    )
+  }
 
   let totalChars = 0
   const contents: Array<{ role: 'user' | 'model'; parts: Array<{ text: string }> }> = []
+  const chatMessages: Array<{ role: 'user' | 'assistant'; content: string }> = []
 
   for (const message of body.messages.slice(-MAX_MESSAGES)) {
     if (!message || (message.role !== 'user' && message.role !== 'assistant')) continue
@@ -83,6 +95,10 @@ export async function POST(req: Request) {
     contents.push({
       role: message.role === 'assistant' ? 'model' : 'user',
       parts: [{ text }],
+    })
+    chatMessages.push({
+      role: message.role === 'assistant' ? 'assistant' : 'user',
+      content: text,
     })
   }
 
@@ -100,38 +116,84 @@ export async function POST(req: Request) {
       writer.write({ type: 'text-start', id: textId })
 
       try {
-        const response = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${providerModel}:streamGenerateContent?alt=sse`,
-          {
-            method: 'POST',
-            cache: 'no-store',
-            signal: req.signal,
-            headers: {
-              'Content-Type': 'application/json',
-              'x-goog-api-key': apiKey,
-            },
-            body: JSON.stringify({
-              systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
-              contents,
-              generationConfig: {
-                temperature: 0.7,
-                maxOutputTokens: 2048,
+        const response = isDeepSeek
+          ? await fetch('https://api.deepseek.com/chat/completions', {
+              method: 'POST',
+              cache: 'no-store',
+              signal: req.signal,
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: 'Bearer ' + apiKey,
               },
-            }),
-          },
-        )
+              body: JSON.stringify({
+                model: providerModel,
+                messages: [{ role: 'system', content: SYSTEM_PROMPT }, ...chatMessages],
+                temperature: 0.7,
+                max_tokens: 2048,
+                stream: true,
+              }),
+            })
+          : await fetch(
+              'https://generativelanguage.googleapis.com/v1beta/models/' +
+                providerModel +
+                ':streamGenerateContent?alt=sse',
+              {
+                method: 'POST',
+                cache: 'no-store',
+                signal: req.signal,
+                headers: {
+                  'Content-Type': 'application/json',
+                  'x-goog-api-key': apiKey,
+                },
+                body: JSON.stringify({
+                  systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+                  contents,
+                  generationConfig: {
+                    temperature: 0.7,
+                    maxOutputTokens: 2048,
+                  },
+                }),
+              },
+            )
 
         if (!response.ok) {
-          const payload = (await response.json().catch(() => null)) as
-            | { error?: { status?: string } }
-            | null
-          console.error('[chat] Gemini request failed', {
+          const providerErrorBody = await response.text()
+          let providerErrorMessage = ''
+          try {
+            const parsed = JSON.parse(providerErrorBody) as {
+              error?: { message?: unknown }
+              message?: unknown
+            }
+            const candidate = parsed.error?.message ?? parsed.message
+            if (typeof candidate === 'string') providerErrorMessage = candidate.slice(0, 400)
+          } catch {
+            providerErrorMessage = providerErrorBody.slice(0, 400)
+          }
+
+          console.error('[chat] provider request failed', {
+            provider: isDeepSeek ? 'DeepSeek' : 'Gemini',
             status: response.status,
-            providerStatus: payload?.error?.status ?? 'unknown',
+            message: providerErrorMessage || 'No provider error message',
           })
-          if (response.status === 429) throw new Error('The AI usage limit has been reached. Please try again later.')
+          if (response.status === 400 && isDeepSeek) {
+            throw new Error(
+              providerErrorMessage
+                ? 'DeepSeek rejected the request: ' + providerErrorMessage
+                : 'DeepSeek rejected the request (400). Check the model and request format.',
+            )
+          }
+          if (response.status === 429) {
+            throw new Error('The AI usage limit has been reached. Please try again later.')
+          }
           if (response.status === 401 || response.status === 403) {
-            throw new Error('The Gemini API key is invalid or does not have access to this model.')
+            throw new Error('The selected AI provider API key is invalid or does not have access to this model.')
+          }
+          if (response.status === 402) {
+            throw new Error(
+              isDeepSeek
+                ? 'DeepSeek API has no available balance for this request. Choose Gemini in the model menu to continue; no payment is required to use the configured Gemini provider.'
+                : 'The selected AI provider requires an available balance or valid billing setup.',
+            )
           }
           throw new Error('The AI service could not complete your request. Please try again.')
         }
@@ -146,6 +208,16 @@ export async function POST(req: Request) {
           if (!line.startsWith('data:')) return
           const data = line.slice(5).trim()
           if (!data || data === '[DONE]') return
+
+          if (isDeepSeek) {
+            const chunk = JSON.parse(data) as DeepSeekStreamChunk
+            const delta = chunk.choices?.[0]?.delta?.content ?? ''
+            if (typeof delta === 'string' && delta) {
+              hasText = true
+              writer.write({ type: 'text-delta', id: textId, delta })
+            }
+            return
+          }
 
           const chunk = JSON.parse(data) as GeminiStreamChunk
           if (chunk.promptFeedback?.blockReason) {
@@ -186,6 +258,7 @@ export async function POST(req: Request) {
             ? error.message
             : 'The AI service could not complete your request. Please try again.'
         console.error('[chat] response stream failed', {
+          provider: isDeepSeek ? 'DeepSeek' : 'Gemini',
           errorName: error instanceof Error ? error.name : 'UnknownError',
         })
         writer.write({ type: 'text-delta', id: textId, delta: message })
