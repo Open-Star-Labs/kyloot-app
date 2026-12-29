@@ -198,7 +198,7 @@ export function ChatPanel({ initialModel, initialConversationId }: { initialMode
       if (text && typeof window !== 'undefined' && 'speechSynthesis' in window) {
         window.speechSynthesis.cancel()
         const utterance = new SpeechSynthesisUtterance(text)
-        utterance.lang = navigator.language || 'en-US'
+        utterance.lang = /[\\u0600-\\u06FF]/.test(text) ? 'fa-IR' : (navigator.language || 'en-US')
         utterance.onstart = () => setSpeakingId(latest?.id ?? null)
         utterance.onend = () => {
           setSpeakingId(null)
@@ -363,7 +363,7 @@ export function ChatPanel({ initialModel, initialConversationId }: { initialMode
                     {message.role === 'user' && <button type="button" onClick={() => { setEditingId(message.id); setEditDraft(text) }} aria-label="Edit message" title="Edit and resend" className="inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground"><Pencil className="size-4" /></button>}
                     {message.role === 'assistant' && <>
                       <button type="button" onClick={() => speakMessage(message.id, text)} aria-label="Read message aloud" title="Read aloud" className="inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground">{speakingId === message.id ? <VolumeX className="size-4" /> : <Volume2 className="size-4" />}</button>
-                      <button type="button" onClick={() => void rateMessage(message.id, 'up')} disabled={feedbackBusy === message.id} aria-label="Helpful response" title="Helpful" className={cn('inline-flex size-8 items-center justify-center rounded-lg hover:bg-accent', feedback[message.id] === 'up' ? 'text-primary' : 'text-muted-foreground')}><ThumbsUp className="size-4" /></button>
+                      <button type="button" onClick={() => void rateMessage(message.id, 'up')} disabled={busy || feedbackBusy === message.id} aria-label="Helpful response" title="Helpful" className={cn('inline-flex size-8 items-center justify-center rounded-lg hover:bg-accent', feedback[message.id] === 'up' ? 'text-primary' : 'text-muted-foreground')}><ThumbsUp className="size-4" /></button>
                       <button type="button" onClick={() => void rateMessage(message.id, 'down')} disabled={feedbackBusy === message.id} aria-label="Not helpful" title="Not helpful" className={cn('inline-flex size-8 items-center justify-center rounded-lg hover:bg-accent', feedback[message.id] === 'down' ? 'text-primary' : 'text-muted-foreground')}><ThumbsDown className="size-4" /></button>
                     </>}
                   </div>}
