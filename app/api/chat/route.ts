@@ -6,6 +6,7 @@ import {
   type UIMessage,
 } from 'ai'
 import { appwriteRequest, SESSION_COOKIE } from '@/lib/server/appwrite'
+import { DEFAULT_CHAT_MODEL_ID, getReadyChatModel } from '@/lib/ai/provider-registry'
 
 export const maxDuration = 60
 
@@ -16,11 +17,6 @@ const MAX_REQUEST_BYTES = 1_000_000
 const SYSTEM_PROMPT =
   'You are KYLOOT, a precise, friendly AI assistant. Answer clearly, help with learning and software development, and keep responses focused. Use Markdown when it improves readability.'
 
-const AVAILABLE_MODELS: Record<string, string> = {
-  'google/gemini-3.8-flash': 'gemini-3.8-flash',
-  'google/gemini-3.5-flash-lite': 'gemini-3.5-flash-lite',
-}
-const DEFAULT_MODEL = 'google/gemini-3.5-flash-lite'
 
 type GeminiStreamChunk = {
   candidates?: Array<{
@@ -86,11 +82,17 @@ export async function POST(req: Request) {
     return Response.json({ error: 'One or more chat messages are malformed.' }, { status: 400 })
   }
 
-  const selectedModel =
-    typeof body.model === 'string' && AVAILABLE_MODELS[body.model]
-      ? body.model
-      : DEFAULT_MODEL
-  const providerModel = AVAILABLE_MODELS[selectedModel]
+  const requestedModel = typeof body.model === 'string' ? body.model : DEFAULT_CHAT_MODEL_ID
+  const modelConfig = getReadyChatModel(requestedModel)
+
+  if (!modelConfig) {
+    return Response.json(
+      { error: 'This model is not enabled yet. Choose an available Gemini model.' },
+      { status: 400 },
+    )
+  }
+
+  const providerModel = modelConfig.apiModel
 
   let totalChars = 0
   const contents: Array<{ role: 'user' | 'model'; parts: Array<{ text: string }> }> = []
