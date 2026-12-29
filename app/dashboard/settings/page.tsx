@@ -9,7 +9,7 @@ export default async function SettingsPage() {
   const account = await requireAccount()
   return (
     <PageContainer className="max-w-4xl">
-      <PageHeader title="Account settings" description="Manage your profile, appearance, and notification preferences." />
+      <PageHeader title="Account settings" description="Manage your profile and appearance." />
       <SettingsForm account={account} />
     </PageContainer>
   )

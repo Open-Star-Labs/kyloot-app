@@ -35,6 +35,7 @@ type ProviderMessage = { role: 'user' | 'assistant'; text: string }
 
 const PROVIDERS = {
   google: { label: 'Gemini', envKey: 'GEMINI_API_KEY' },
+  deepseek: { label: 'DeepSeek', envKey: 'DEEPSEEK_API_KEY' },
   groq: { label: 'Groq', envKey: 'GROQ_API_KEY' },
   openrouter: { label: 'OpenRouter', envKey: 'OPENROUTER_API_KEY' },
   cloudflare: { label: 'Cloudflare Workers AI', envKey: 'CLOUDFLARE_API_TOKEN' },
@@ -62,14 +63,16 @@ function buildRequest(
           role: message.role === 'assistant' ? 'model' : 'user',
           parts: [{ text: message.text }],
         })),
-        generationConfig: { temperature: 0.7, maxOutputTokens: 2048 },
+        // Thinking models count reasoning against this limit.
+        generationConfig: { temperature: 0.7, maxOutputTokens: 8192 },
       },
     }
   }
 
-  // Groq, OpenRouter and Cloudflare share the OpenAI chat completions format.
+  // DeepSeek, Groq, OpenRouter and Cloudflare share the OpenAI chat completions format.
   return {
     url: {
+      deepseek: 'https://api.deepseek.com/chat/completions',
       groq: 'https://api.groq.com/openai/v1/chat/completions',
       openrouter: 'https://openrouter.ai/api/v1/chat/completions',
       cloudflare: `https://api.cloudflare.com/client/v4/accounts/${process.env.CLOUDFLARE_ACCOUNT_ID}/ai/v1/chat/completions`,
@@ -228,7 +231,10 @@ export async function POST(req: Request) {
           if (response.status === 401 || response.status === 403) {
             throw new Error(`The ${provider.label} API key is invalid or does not have access to this model.`)
           }
-          throw new Error('The AI service could not complete your request. Please try again.')
+          if (response.status === 402) {
+            throw new Error(`${provider.label} has no available balance. Choose another model.`)
+          }
+          throw new Error(`${provider.label} could not complete the request (error ${response.status}). Try another model.`)
         }
 
         if (!response.body) throw new Error('The AI service returned an empty response.')

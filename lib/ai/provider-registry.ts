@@ -27,9 +27,9 @@ export const CHAT_PROVIDERS: ChatProvider[] = [
   {
     id: 'deepseek',
     name: 'DeepSeek',
-    status: 'pending_review',
-    statusLabel: 'Pending review',
-    note: 'Adapter is not enabled in the production chat route yet.',
+    status: 'available',
+    statusLabel: 'Available',
+    note: 'Configured through DEEPSEEK_API_KEY. The DeepSeek API is prepaid.',
   },
   {
     id: 'groq',
@@ -73,8 +73,8 @@ export const CHAT_MODELS: ChatModel[] = [
     id: 'deepseek/deepseek-flash',
     name: 'DeepSeek Flash',
     providerId: 'deepseek',
-    apiModel: null,
-    status: 'pending_review',
+    apiModel: 'deepseek-flash',
+    status: 'available',
   },
   {
     id: 'groq/gpt-oss-120b',
