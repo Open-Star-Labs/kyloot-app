@@ -19,10 +19,27 @@ export function ChatPanel({ initialModel }: { initialModel?: string }) {
     getReadyChatModel(initialModel) ? initialModel! : DEFAULT_CHAT_MODEL_ID,
   )
   const [input, setInput] = useState('')
+  const [quota, setQuota] = useState<{ dayUsed: number; perDay: number } | null>(null)
   const { messages, sendMessage, status, stop, error, regenerate, setMessages } = useChat()
   const scrollRef = useRef<HTMLDivElement>(null)
   const busy = status === 'submitted' || status === 'streaming'
   const modelName = getReadyChatModel(model)?.name ?? 'Gemini 3.5 Flash-Lite'
+
+  useEffect(() => {
+    let cancelled = false
+    const refreshQuota = async () => {
+      try {
+        const response = await fetch('/api/usage/quota', { cache: 'no-store' })
+        if (!response.ok) return
+        const data = await response.json() as { quota?: { dayUsed: number; perDay: number } }
+        if (!cancelled && data.quota) setQuota({ dayUsed: data.quota.dayUsed, perDay: data.quota.perDay })
+      } catch {
+        // Quota status is informative; server-side enforcement remains authoritative.
+      }
+    }
+    void refreshQuota()
+    return () => { cancelled = true }
+  }, [status])
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' })
@@ -78,7 +95,7 @@ export function ChatPanel({ initialModel }: { initialModel?: string }) {
       </div>
 
       <p className="border-b border-border px-4 py-2 text-center text-xs text-muted-foreground md:px-8">
-        Gemini, DeepSeek, Groq, OpenRouter and Cloudflare models. DeepSeek needs account balance.
+        Free usage · {quota ? `${Math.min(quota.dayUsed, quota.perDay)}/${quota.perDay} daily requests used` : 'quota status loading'}
       </p>
       <div ref={scrollRef} className="flex-1 overflow-y-auto" aria-live="polite">
         {messages.length === 0 ? (
