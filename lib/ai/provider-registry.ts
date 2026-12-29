@@ -91,7 +91,9 @@ export function getChatModel(modelId: string | undefined | null) {
   return CHAT_MODELS.find((model) => model.id === modelId)
 }
 
-export function getReadyChatModel(modelId: string | undefined | null) {
+export function getReadyChatModel(
+  modelId: string | undefined | null,
+): (ChatModel & { apiModel: string }) | undefined {
   const model = getChatModel(modelId)
   return model?.status === 'available' && model.apiModel ? model : undefined
 }
