@@ -5,6 +5,7 @@ import { ArrowUp, RotateCcw, Sparkles, Square } from 'lucide-react'
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { LogoMark } from '@/components/logo'
 import { cn } from '@/lib/utils'
+import { CHAT_MODELS, DEFAULT_CHAT_MODEL_ID, getReadyChatModel } from '@/lib/ai/provider-registry'
 
 const SUGGESTIONS = [
   'Help me plan a new software feature',
@@ -13,24 +14,15 @@ const SUGGESTIONS = [
   'Compare two approaches for building an AI assistant',
 ]
 
-const DEFAULT_MODEL = 'google/gemini-3.5-flash-lite'
-const FLASH_MODEL = 'google/gemini-3.8-flash'
-const DEEPSEEK_MODEL = 'deepseek/deepseek-flash'
-
 export function ChatPanel({ initialModel }: { initialModel?: string }) {
   const [model, setModel] = useState(
-    initialModel === FLASH_MODEL || initialModel === DEEPSEEK_MODEL ? initialModel : DEFAULT_MODEL,
+    getReadyChatModel(initialModel) ? initialModel! : DEFAULT_CHAT_MODEL_ID,
   )
   const [input, setInput] = useState('')
   const { messages, sendMessage, status, stop, error, regenerate, setMessages } = useChat()
   const scrollRef = useRef<HTMLDivElement>(null)
   const busy = status === 'submitted' || status === 'streaming'
-  const modelName =
-    model === FLASH_MODEL
-      ? 'Gemini 3.8 Flash'
-      : model === DEEPSEEK_MODEL
-        ? 'DeepSeek Flash'
-        : 'Gemini 3.5 Flash-Lite'
+  const modelName = getReadyChatModel(model)?.name ?? 'Gemini 3.5 Flash-Lite'
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' })
@@ -63,12 +55,14 @@ export function ChatPanel({ initialModel }: { initialModel?: string }) {
             value={model}
             onChange={(event) => setModel(event.target.value)}
             disabled={busy}
-            className="max-w-[220px] cursor-pointer bg-transparent outline-none disabled:cursor-not-allowed"
             aria-label="Choose AI model"
+            className="max-w-[240px] cursor-pointer bg-transparent outline-none disabled:cursor-not-allowed"
           >
-            <option value={DEFAULT_MODEL}>Gemini 3.5 Flash-Lite</option>
-            <option value={FLASH_MODEL}>Gemini 3.8 Flash</option>
-            <option value={DEEPSEEK_MODEL}>DeepSeek Flash</option>
+            {CHAT_MODELS.map((item) => (
+              <option key={item.id} value={item.id} disabled={item.status !== 'available'}>
+                {item.name}{item.status !== 'available' ? ' — Pending review' : ''}
+              </option>
+            ))}
           </select>
         </div>
         {messages.length > 0 && (
@@ -82,6 +76,10 @@ export function ChatPanel({ initialModel }: { initialModel?: string }) {
           </button>
         )}
       </div>
+
+      <p className="border-b border-border px-4 py-2 text-center text-xs text-muted-foreground md:px-8">
+        Gemini and DeepSeek are available. Groq and OpenRouter are listed for future setup and are not enabled yet.
+      </p>
 
       <div ref={scrollRef} className="flex-1 overflow-y-auto" aria-live="polite">
         {messages.length === 0 ? (
@@ -134,7 +132,7 @@ export function ChatPanel({ initialModel }: { initialModel?: string }) {
                     <span
                       key={index}
                       className="size-1.5 animate-bounce rounded-full bg-primary"
-                      style={{ animationDelay: index * 120 + 'ms' }}
+                      style={{ animationDelay: `${index * 120}ms` }}
                     />
                   ))}
                 </span>
