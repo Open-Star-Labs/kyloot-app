@@ -1,9 +1,9 @@
-import { MessageSquareText, Settings } from 'lucide-react'
+import { Brain, MessageSquareText, Settings } from 'lucide-react'
 
 export const NAV_SECTIONS = [
   {
     label: 'Workspace',
-    items: [{ href: '/dashboard/chat', label: 'AI Chat', icon: MessageSquareText }],
+    items: [{ href: '/dashboard/chat', label: 'AI Chat', icon: MessageSquareText }, { href: '/dashboard/memory', label: 'Memory', icon: Brain }],
   },
   {
     label: 'Account',
