@@ -114,7 +114,7 @@ export const CHAT_MODELS: ChatModel[] = [
   },
 ]
 
-export const DEFAULT_CHAT_MODEL_ID = 'google/gemini-3.5-flash-lite'
+export const DEFAULT_CHAT_MODEL_ID = 'openrouter/free'
 
 export function getChatModel(modelId: string | undefined | null) {
   return CHAT_MODELS.find((model) => model.id === modelId)
