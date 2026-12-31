@@ -115,13 +115,9 @@ export async function editConversationMessage(session: string, userId: string, c
   const targetIndex = conversation.messages.findIndex((message) => message.id === messageId && message.role === 'user')
   if (targetIndex < 0) throw new Error('MESSAGE_NOT_FOUND')
   const rows = conversation.messages.slice(targetIndex)
-  for (const message of rows.slice(1)) {
+  for (const message of rows) {
     await appwriteRequest(`/tablesdb/${DATABASE}/tables/${MESSAGES}/rows/${encodeURIComponent(message.id)}`, { method: 'DELETE', session })
   }
-  await appwriteRequest(
-    `/tablesdb/${DATABASE}/tables/${MESSAGES}/rows/${encodeURIComponent(messageId)}`,
-    { method: 'PATCH', session, body: { data: { content: content.slice(0, 40000) } } },
-  )
   const now = new Date().toISOString()
   await appwriteRequest(
     `/tablesdb/${DATABASE}/tables/${CONVERSATIONS}/rows/${encodeURIComponent(conversationId)}`,
