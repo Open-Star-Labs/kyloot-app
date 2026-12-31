@@ -89,12 +89,12 @@ export async function getConversation(session: string, userId: string, conversat
   }
 }
 
-export async function saveConversationMessage(session: string, userId: string, conversationId: string, role: 'user' | 'assistant', content: string, modelId: string) {
+export async function saveConversationMessage(session: string, userId: string, conversationId: string, role: 'user' | 'assistant', content: string, modelId: string, messageId?: string) {
   const now = new Date().toISOString()
   await appwriteRequest(`/tablesdb/${DATABASE}/tables/${MESSAGES}/rows`, {
     method: 'POST', session,
     body: {
-      rowId: crypto.randomUUID(),
+      rowId: messageId && /^[a-zA-Z0-9._-]{1,36}$/.test(messageId) ? messageId : crypto.randomUUID(),
       data: {
         owner_id: userId, conversation_id: conversationId, role,
         content: content.slice(0, 40000), model_id: modelId.slice(0, 120), created_at: now,
@@ -106,6 +106,22 @@ export async function saveConversationMessage(session: string, userId: string, c
   await appwriteRequest(
     `/tablesdb/${DATABASE}/tables/${CONVERSATIONS}/rows/${encodeURIComponent(conversationId)}`,
     { method: 'PATCH', session, body: { data: { ...(title ? { title } : {}), model_id: modelId.slice(0, 120), updated_at: now } } },
+  )
+}
+
+
+export async function editConversationMessage(session: string, userId: string, conversationId: string, messageId: string, content: string) {
+  const conversation = await getConversation(session, userId, conversationId)
+  const targetIndex = conversation.messages.findIndex((message) => message.id === messageId && message.role === 'user')
+  if (targetIndex < 0) throw new Error('MESSAGE_NOT_FOUND')
+  const rows = conversation.messages.slice(targetIndex)
+  for (const message of rows) {
+    await appwriteRequest(`/tablesdb/${DATABASE}/tables/${MESSAGES}/rows/${encodeURIComponent(message.id)}`, { method: 'DELETE', session })
+  }
+  const now = new Date().toISOString()
+  await appwriteRequest(
+    `/tablesdb/${DATABASE}/tables/${CONVERSATIONS}/rows/${encodeURIComponent(conversationId)}`,
+    { method: 'PATCH', session, body: { data: { title: content.replace(/\\s+/g, ' ').trim().slice(0, 72), updated_at: now } } },
   )
 }
 

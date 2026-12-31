@@ -366,8 +366,9 @@ export async function POST(req: Request) {
           const latestUserMessage = [...contents].reverse().find((item) => item.role === 'user')
           if (latestUserMessage) {
             try {
-              await saveConversationMessage(session, account.$id, conversationId, 'user', latestUserMessage.text, modelConfig.id)
-              await saveConversationMessage(session, account.$id, conversationId, 'assistant', outputText, modelConfig.id)
+              const sourceUserMessage = [...(body.messages as UIMessage[])].reverse().find((item) => item.role === 'user')
+              await saveConversationMessage(session, account.$id, conversationId, 'user', latestUserMessage.text, modelConfig.id, sourceUserMessage?.id)
+              await saveConversationMessage(session, account.$id, conversationId, 'assistant', outputText, modelConfig.id, messageId)
             } catch {
               console.warn('[chat] conversation history could not be saved')
             }
