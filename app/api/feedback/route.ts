@@ -28,8 +28,9 @@ export async function GET(request: Request) {
       `/tablesdb/${DATABASE}/tables/${TABLE}/rows?${params.toString()}`, { session },
     )
     return NextResponse.json({ feedback: Object.fromEntries((result.rows ?? []).map((row) => [row.message_id, row.rating])) })
-  } catch {
-    return NextResponse.json({ error: 'Could not load feedback.' }, { status: 503 })
+  } catch (error) {
+    const status = error instanceof Error && error.message === 'AUTH_REQUIRED' ? 401 : 503
+    return NextResponse.json({ error: status === 401 ? 'Authentication required.' : 'Could not load feedback.' }, { status })
   }
 }
 
@@ -68,7 +69,8 @@ export async function POST(request: Request) {
       })
     }
     return NextResponse.json({ saved: true, rating: body.rating })
-  } catch {
-    return NextResponse.json({ error: 'Could not save feedback. Please try again.' }, { status: 503 })
+  } catch (error) {
+    const status = error instanceof Error && error.message === 'AUTH_REQUIRED' ? 401 : 503
+    return NextResponse.json({ error: status === 401 ? 'Authentication required.' : 'Could not save feedback. Please try again.' }, { status })
   }
 }
